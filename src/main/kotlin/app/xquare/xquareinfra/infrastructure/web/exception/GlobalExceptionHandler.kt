@@ -4,12 +4,14 @@ import app.xquare.xquareinfra.adapters.inbound.web.addon.errorCode.AddonExceptio
 import app.xquare.xquareinfra.adapters.inbound.web.application.errorCode.ApplicationExceptionMapper
 import app.xquare.xquareinfra.adapters.inbound.web.auth.errorCode.AuthExceptionMapper
 import app.xquare.xquareinfra.adapters.inbound.web.common.errorCode.CommonExceptionMapper
+import app.xquare.xquareinfra.adapters.inbound.web.container.errorCode.ContainerExceptionMapper
 import app.xquare.xquareinfra.adapters.inbound.web.environmentVariable.errorCode.EnvironmentVariableExceptionMapper
 import app.xquare.xquareinfra.adapters.inbound.web.team.errorCode.TeamExceptionMapper
 import app.xquare.xquareinfra.adapters.inbound.web.user.errorCode.UserExceptionMapper
 import app.xquare.xquareinfra.application.addon.AddonException
 import app.xquare.xquareinfra.application.application.ApplicationException
 import app.xquare.xquareinfra.application.auth.AuthException
+import app.xquare.xquareinfra.application.container.ContainerException
 import app.xquare.xquareinfra.application.environmentVariable.EnvironmentVariableException
 import app.xquare.xquareinfra.application.global.exception.CommonException
 import app.xquare.xquareinfra.application.global.exception.UseCaseException
@@ -67,6 +69,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
             is AddonException -> AddonExceptionMapper.toResponseEntity(ex)
             is EnvironmentVariableException -> EnvironmentVariableExceptionMapper.toResponseEntity(ex)
             is UserException -> UserExceptionMapper.toResponseEntity(ex)
+            is ContainerException -> ContainerExceptionMapper.toResponseEntity(ex)
             else -> throw RuntimeException()
         }
 

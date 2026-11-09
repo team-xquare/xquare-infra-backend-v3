@@ -4,6 +4,7 @@ import app.xquare.xquareinfra.adapters.outbound.persistence.team.mappers.toDomai
 import app.xquare.xquareinfra.adapters.outbound.persistence.team.mappers.toPersistence
 import app.xquare.xquareinfra.application.addon.ports.outbound.TeamPersistenceForAddonPort
 import app.xquare.xquareinfra.application.application.ports.outbound.TeamPersistenceForApplicationPort
+import app.xquare.xquareinfra.application.container.ports.outbound.TeamPersistenceForContainerPort
 import app.xquare.xquareinfra.application.team.ports.outbound.TeamPersistenceForTeamPort
 import app.xquare.xquareinfra.domain.team.Team
 import app.xquare.xquareinfra.infrastructure.persistence.team.repositories.TeamRepository
@@ -15,7 +16,8 @@ class TeamPersistenceAdapter(
     private val teamRepository: TeamRepository,
 ) : TeamPersistenceForTeamPort,
     TeamPersistenceForApplicationPort,
-    TeamPersistenceForAddonPort {
+    TeamPersistenceForAddonPort,
+    TeamPersistenceForContainerPort {
     override fun existsByName(name: String): Boolean = teamRepository.existsByName(name)
 
     override fun listAll(): List<Team> = teamRepository.findAll().map { it.toDomain() }
