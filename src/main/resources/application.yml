@@ -97,6 +97,9 @@ proxmox:
   token-id: ${PROXMOX_TOKEN_ID}
   token-secret: ${PROXMOX_TOKEN_SECRET}
   ca-cert: ${PROXMOX_CA_CERT:}
+  template-storage: ${PROXMOX_TEMPLATE_STORAGE:local}
+  disk-storage: ${PROXMOX_DISK_STORAGE:local-lvm}
+  bridge: ${PROXMOX_BRIDGE:vmbr0}
 
 swagger:
   user: ${SWAGGER_USER}
