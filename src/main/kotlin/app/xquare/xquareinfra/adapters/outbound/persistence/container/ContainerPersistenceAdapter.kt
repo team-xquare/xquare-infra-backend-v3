@@ -1,0 +1,19 @@
+package app.xquare.xquareinfra.adapters.outbound.persistence.container
+
+import app.xquare.xquareinfra.adapters.outbound.persistence.container.mappers.toDomain
+import app.xquare.xquareinfra.adapters.outbound.persistence.container.mappers.toPersistence
+import app.xquare.xquareinfra.application.container.ports.outbound.ContainerPersistenceForContainerPort
+import app.xquare.xquareinfra.domain.container.Container
+import app.xquare.xquareinfra.infrastructure.persistence.container.repositories.ContainerRepository
+import org.springframework.stereotype.Component
+
+@Component
+class ContainerPersistenceAdapter(
+    private val containerRepository: ContainerRepository,
+) : ContainerPersistenceForContainerPort {
+    override fun save(container: Container): Container {
+        val entity = container.toPersistence()
+        val saved = containerRepository.save(entity)
+        return saved.toDomain()
+    }
+}
