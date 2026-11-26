@@ -36,6 +36,7 @@ class ProxmoxContainerAdapter(
                     ostemplate = "${proxmoxProperties.templateStorage}:vztmpl/${spec.os.toProxmox().template}",
                     cores = spec.cpu.toProxmox().cores,
                     memory = spec.memory.toProxmox().mb,
+                    swap = spec.swap.toProxmox().mb,
                     rootfs = "${proxmoxProperties.diskStorage}:${spec.storage.toProxmox().gb}",
                     net0 = "name=eth0,bridge=${proxmoxProperties.bridge},ip=dhcp",
                     sshPublicKeys = sshPublicKey,

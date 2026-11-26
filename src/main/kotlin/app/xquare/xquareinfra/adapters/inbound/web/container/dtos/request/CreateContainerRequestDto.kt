@@ -4,6 +4,7 @@ import app.xquare.xquareinfra.adapters.inbound.web.container.dtos.common.Contain
 import app.xquare.xquareinfra.adapters.inbound.web.container.dtos.common.ContainerMemoryDto
 import app.xquare.xquareinfra.adapters.inbound.web.container.dtos.common.ContainerOsDto
 import app.xquare.xquareinfra.adapters.inbound.web.container.dtos.common.ContainerStorageDto
+import app.xquare.xquareinfra.adapters.inbound.web.container.dtos.common.ContainerSwapDto
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
@@ -16,6 +17,7 @@ data class CreateContainerRequestDto(
     val os: ContainerOsDto,
     val cpu: ContainerCpuDto,
     val memory: ContainerMemoryDto,
+    val swap: ContainerSwapDto,
     val storage: ContainerStorageDto,
     @field:NotBlank
     val sshPublicKey: String,

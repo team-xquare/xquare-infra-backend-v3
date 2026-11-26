@@ -40,6 +40,7 @@ class ContainerController(
                         os = request.os.toDomain(),
                         cpu = request.cpu.toDomain(),
                         memory = request.memory.toDomain(),
+                        swap = request.swap.toDomain(),
                         storage = request.storage.toDomain(),
                     ),
                 sshPublicKey = request.sshPublicKey,

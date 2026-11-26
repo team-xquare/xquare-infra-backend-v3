@@ -8,6 +8,7 @@ data class ProxmoxCreateContainerRequest(
     val ostemplate: String,
     val cores: Int,
     val memory: Int,
+    val swap: Int,
     val rootfs: String,
     val net0: String,
     @JsonProperty("ssh-public-keys")
