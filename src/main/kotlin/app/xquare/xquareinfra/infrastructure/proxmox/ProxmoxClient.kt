@@ -1,5 +1,6 @@
 package app.xquare.xquareinfra.infrastructure.proxmox
 
+import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxContainerInterface
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxCreateContainerRequest
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxNode
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxResponse
@@ -69,6 +70,13 @@ interface ProxmoxClient {
         @PathVariable node: String,
         @PathVariable vmid: Int,
     ): ProxmoxResponse<Map<String, Any>>
+
+    @GetMapping("/api2/json/nodes/{node}/lxc/{vmid}/interfaces")
+    fun getContainerInterfaces(
+        @RequestHeader("Authorization") authorization: String,
+        @PathVariable node: String,
+        @PathVariable vmid: Int,
+    ): ProxmoxResponse<List<ProxmoxContainerInterface>?>
 
     @PutMapping("/api2/json/nodes/{node}/lxc/{vmid}/config")
     fun updateContainerConfig(

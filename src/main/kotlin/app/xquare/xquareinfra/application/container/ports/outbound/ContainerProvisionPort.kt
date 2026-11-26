@@ -13,6 +13,8 @@ interface ContainerProvisionPort {
         sshPublicKey: String,
     ): Int
 
+    fun getContainerIp(vmid: Int): String?
+
     fun updateContainerSpec(
         vmid: Int,
         cpu: ContainerCpu?,

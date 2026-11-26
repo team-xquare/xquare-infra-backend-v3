@@ -59,6 +59,21 @@ class ProxmoxContainerAdapter(
         return vmid
     }
 
+    override fun getContainerIp(vmid: Int): String? {
+        val node = findNode(vmid) ?: throw ProxmoxException.ContainerNotFound()
+
+        return proxmoxClient
+            .getContainerInterfaces(
+                authorization = "PVEAPIToken=${proxmoxProperties.tokenId}=${proxmoxProperties.tokenSecret}",
+                node = node,
+                vmid = vmid,
+            ).data
+            ?.find { it.name == "eth0" }
+            ?.ipAddresses
+            ?.find { it.ipAddressType == "inet" }
+            ?.ipAddress
+    }
+
     override fun updateContainerSpec(
         vmid: Int,
         cpu: ContainerCpu?,
