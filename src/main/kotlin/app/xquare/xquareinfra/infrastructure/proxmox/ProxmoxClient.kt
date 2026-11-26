@@ -63,11 +63,26 @@ interface ProxmoxClient {
         @PathVariable vmid: Int,
     ): ProxmoxResponse<String>
 
+    @GetMapping("/api2/json/nodes/{node}/lxc/{vmid}/config")
+    fun getContainerConfig(
+        @RequestHeader("Authorization") authorization: String,
+        @PathVariable node: String,
+        @PathVariable vmid: Int,
+    ): ProxmoxResponse<Map<String, Any>>
+
     @PutMapping("/api2/json/nodes/{node}/lxc/{vmid}/config")
     fun updateContainerConfig(
         @RequestHeader("Authorization") authorization: String,
         @PathVariable node: String,
         @PathVariable vmid: Int,
         @RequestBody request: ProxmoxUpdateContainerConfigRequest,
+    )
+
+    @PutMapping("/api2/json/nodes/{node}/lxc/{vmid}/config")
+    fun addContainerNetwork(
+        @RequestHeader("Authorization") authorization: String,
+        @PathVariable node: String,
+        @PathVariable vmid: Int,
+        @RequestBody network: Map<String, String>,
     )
 }
