@@ -4,6 +4,8 @@ import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxCreateContainer
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxNode
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxResponse
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxTaskStatus
+
+import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxUpdateContainerConfigRequest
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxVersion
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxVm
 import org.springframework.cloud.openfeign.FeignClient
@@ -11,6 +13,7 @@ import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 
@@ -60,4 +63,12 @@ interface ProxmoxClient {
         @PathVariable node: String,
         @PathVariable vmid: Int,
     ): ProxmoxResponse<String>
+
+    @PutMapping("/api2/json/nodes/{node}/lxc/{vmid}/config")
+    fun updateContainerConfig(
+        @RequestHeader("Authorization") authorization: String,
+        @PathVariable node: String,
+        @PathVariable vmid: Int,
+        @RequestBody request: ProxmoxUpdateContainerConfigRequest,
+    )
 }
