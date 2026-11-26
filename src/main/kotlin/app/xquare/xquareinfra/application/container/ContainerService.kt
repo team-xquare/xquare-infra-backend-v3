@@ -13,6 +13,9 @@ import app.xquare.xquareinfra.application.container.ports.inbound.CreateContaine
 import app.xquare.xquareinfra.application.container.ports.inbound.DeleteContainerCommand
 import app.xquare.xquareinfra.application.container.ports.inbound.DeleteContainerResult
 import app.xquare.xquareinfra.application.container.ports.inbound.DeleteContainerUseCase
+import app.xquare.xquareinfra.application.container.ports.inbound.DisconnectContainerDomainCommand
+import app.xquare.xquareinfra.application.container.ports.inbound.DisconnectContainerDomainResult
+import app.xquare.xquareinfra.application.container.ports.inbound.DisconnectContainerDomainUseCase
 import app.xquare.xquareinfra.application.container.ports.inbound.UpdateContainerSpecCommand
 import app.xquare.xquareinfra.application.container.ports.inbound.UpdateContainerSpecResult
 import app.xquare.xquareinfra.application.container.ports.inbound.UpdateContainerSpecUseCase
@@ -40,6 +43,7 @@ class ContainerService(
     UpdateContainerSpecUseCase,
     AddContainerIpUseCase,
     ConnectContainerDomainUseCase,
+    DisconnectContainerDomainUseCase,
     DeleteContainerUseCase {
     override fun createContainer(command: CreateContainerCommand): CreateContainerResult {
         val team =
@@ -140,6 +144,23 @@ class ContainerService(
             )
 
         return ConnectContainerDomainResult(containerDomainId = savedContainerDomain.id!!)
+    }
+
+    override fun disconnectContainerDomain(command: DisconnectContainerDomainCommand): DisconnectContainerDomainResult {
+        val containerDomain =
+            containerDomainPersistencePort
+                .findById(command.containerDomainId)
+                ?.takeIf { it.container.id == command.containerId }
+                ?: throw ContainerException.DomainNotFound
+
+        if (!containerDomain.container.team.isMember(command.user)) {
+            throw CommonException.NotTeamMember
+        }
+
+        containerDomainPort.disconnectDomain(containerDomain.proxyHostId)
+        containerDomainPersistencePort.delete(containerDomain.id!!)
+
+        return DisconnectContainerDomainResult
     }
 
     override fun deleteContainer(command: DeleteContainerCommand): DeleteContainerResult {

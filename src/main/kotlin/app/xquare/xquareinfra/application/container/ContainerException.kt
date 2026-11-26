@@ -16,4 +16,6 @@ sealed class ContainerException : UseCaseException() {
     data object IpNotAssigned : ContainerException()
 
     data object DomainAlreadyExists : ContainerException()
+
+    data object DomainNotFound : ContainerException()
 }

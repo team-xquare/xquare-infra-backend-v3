@@ -22,5 +22,7 @@ object ContainerExceptionMapper {
                 ResponseEntity.status(HttpStatus.CONFLICT).body(ContainerErrorCode.IP_NOT_ASSIGNED.toWrappedDto())
             is ContainerException.DomainAlreadyExists ->
                 ResponseEntity.badRequest().body(ContainerErrorCode.DOMAIN_ALREADY_EXISTS.toWrappedDto())
+            is ContainerException.DomainNotFound ->
+                ResponseEntity.status(HttpStatus.NOT_FOUND).body(ContainerErrorCode.DOMAIN_NOT_FOUND.toWrappedDto())
         }
 }

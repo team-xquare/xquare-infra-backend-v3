@@ -14,6 +14,8 @@ import app.xquare.xquareinfra.application.container.ports.inbound.CreateContaine
 import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerUseCase
 import app.xquare.xquareinfra.application.container.ports.inbound.DeleteContainerCommand
 import app.xquare.xquareinfra.application.container.ports.inbound.DeleteContainerUseCase
+import app.xquare.xquareinfra.application.container.ports.inbound.DisconnectContainerDomainCommand
+import app.xquare.xquareinfra.application.container.ports.inbound.DisconnectContainerDomainUseCase
 import app.xquare.xquareinfra.application.container.ports.inbound.UpdateContainerSpecCommand
 import app.xquare.xquareinfra.application.container.ports.inbound.UpdateContainerSpecUseCase
 import app.xquare.xquareinfra.domain.container.ContainerSpec
@@ -40,6 +42,7 @@ class ContainerController(
     private val updateContainerSpecUseCase: UpdateContainerSpecUseCase,
     private val addContainerIpUseCase: AddContainerIpUseCase,
     private val connectContainerDomainUseCase: ConnectContainerDomainUseCase,
+    private val disconnectContainerDomainUseCase: DisconnectContainerDomainUseCase,
     private val deleteContainerUseCase: DeleteContainerUseCase,
 ) {
     @Operation(summary = "컨테이너 생성")
@@ -121,6 +124,24 @@ class ContainerController(
 
         val result = connectContainerDomainUseCase.connectContainerDomain(command)
         return ConnectContainerDomainResponseDto(result.containerDomainId).toWrappedDto()
+    }
+
+    @Operation(summary = "컨테이너 도메인 연결 해제")
+    @DeleteMapping("/{containerId}/domains/{containerDomainId}")
+    fun disconnectContainerDomain(
+        @PathVariable containerId: Long,
+        @PathVariable containerDomainId: Long,
+        @AuthenticationPrincipal user: User,
+    ): APiWrappedResponseDto<Unit> {
+        val command =
+            DisconnectContainerDomainCommand(
+                user = user,
+                containerId = containerId,
+                containerDomainId = containerDomainId,
+            )
+
+        disconnectContainerDomainUseCase.disconnectContainerDomain(command)
+        return APiWrappedResponseDto.success()
     }
 
     @Operation(summary = "컨테이너 삭제")
