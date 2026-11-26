@@ -1,6 +1,9 @@
 package app.xquare.xquareinfra.application.container.ports.outbound
 
+import app.xquare.xquareinfra.domain.container.ContainerCpu
+import app.xquare.xquareinfra.domain.container.ContainerMemory
 import app.xquare.xquareinfra.domain.container.ContainerSpec
+import app.xquare.xquareinfra.domain.container.ContainerSwap
 
 interface ContainerProvisionPort {
     fun createContainer(
@@ -9,6 +12,13 @@ interface ContainerProvisionPort {
         spec: ContainerSpec,
         sshPublicKey: String,
     ): Int
+
+    fun updateContainerSpec(
+        vmid: Int,
+        cpu: ContainerCpu?,
+        memory: ContainerMemory?,
+        swap: ContainerSwap?,
+    )
 
     fun deleteContainer(vmid: Int)
 }

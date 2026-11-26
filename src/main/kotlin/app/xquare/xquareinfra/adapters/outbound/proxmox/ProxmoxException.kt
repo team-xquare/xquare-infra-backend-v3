@@ -6,4 +6,6 @@ sealed class ProxmoxException : Exception() {
     class TaskFailed : ProxmoxException()
 
     class TaskTimedOut : ProxmoxException()
+
+    class ContainerNotFound : ProxmoxException()
 }

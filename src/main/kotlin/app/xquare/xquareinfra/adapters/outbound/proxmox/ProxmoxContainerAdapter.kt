@@ -2,10 +2,14 @@ package app.xquare.xquareinfra.adapters.outbound.proxmox
 
 import app.xquare.xquareinfra.adapters.outbound.proxmox.mappers.toProxmox
 import app.xquare.xquareinfra.application.container.ports.outbound.ContainerProvisionPort
+import app.xquare.xquareinfra.domain.container.ContainerCpu
+import app.xquare.xquareinfra.domain.container.ContainerMemory
 import app.xquare.xquareinfra.domain.container.ContainerSpec
+import app.xquare.xquareinfra.domain.container.ContainerSwap
 import app.xquare.xquareinfra.infrastructure.proxmox.ProxmoxClient
 import app.xquare.xquareinfra.infrastructure.proxmox.ProxmoxProperties
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxCreateContainerRequest
+import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxUpdateContainerConfigRequest
 import org.springframework.stereotype.Component
 
 @Component
@@ -49,6 +53,27 @@ class ProxmoxContainerAdapter(
         awaitTask(node, upid)
 
         return vmid
+    }
+
+    override fun updateContainerSpec(
+        vmid: Int,
+        cpu: ContainerCpu?,
+        memory: ContainerMemory?,
+        swap: ContainerSwap?,
+    ) {
+        val node = findNode(vmid) ?: throw ProxmoxException.ContainerNotFound()
+
+        proxmoxClient.updateContainerConfig(
+            authorization = "PVEAPIToken=${proxmoxProperties.tokenId}=${proxmoxProperties.tokenSecret}",
+            node = node,
+            vmid = vmid,
+            request =
+                ProxmoxUpdateContainerConfigRequest(
+                    cores = cpu?.toProxmox()?.cores,
+                    memory = memory?.toProxmox()?.mb,
+                    swap = swap?.toProxmox()?.mb,
+                ),
+        )
     }
 
     override fun deleteContainer(vmid: Int) {
