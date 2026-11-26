@@ -8,4 +8,6 @@ sealed class ProxmoxException : Exception() {
     class TaskTimedOut : ProxmoxException()
 
     class ContainerNotFound : ProxmoxException()
+
+    class NetworkLimitExceeded : ProxmoxException()
 }

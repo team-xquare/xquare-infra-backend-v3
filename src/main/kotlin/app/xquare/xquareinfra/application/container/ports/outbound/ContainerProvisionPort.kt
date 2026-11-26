@@ -20,5 +20,7 @@ interface ContainerProvisionPort {
         swap: ContainerSwap?,
     )
 
+    fun addContainerIp(vmid: Int)
+
     fun deleteContainer(vmid: Int)
 }

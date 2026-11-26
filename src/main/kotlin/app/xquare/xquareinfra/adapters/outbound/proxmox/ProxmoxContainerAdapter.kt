@@ -17,6 +17,10 @@ class ProxmoxContainerAdapter(
     private val proxmoxClient: ProxmoxClient,
     private val proxmoxProperties: ProxmoxProperties,
 ) : ContainerProvisionPort {
+    companion object {
+        private const val MAX_NETWORK_COUNT = 32
+    }
+
     override fun createContainer(
         teamId: Long,
         name: String,
@@ -73,6 +77,27 @@ class ProxmoxContainerAdapter(
                     memory = memory?.toProxmox()?.mb,
                     swap = swap?.toProxmox()?.mb,
                 ),
+        )
+    }
+
+    override fun addContainerIp(vmid: Int) {
+        val node = findNode(vmid) ?: throw ProxmoxException.ContainerNotFound()
+        val config =
+            proxmoxClient
+                .getContainerConfig(
+                    authorization = "PVEAPIToken=${proxmoxProperties.tokenId}=${proxmoxProperties.tokenSecret}",
+                    node = node,
+                    vmid = vmid,
+                ).data
+        val index =
+            (0 until MAX_NETWORK_COUNT).firstOrNull { "net$it" !in config }
+                ?: throw ProxmoxException.NetworkLimitExceeded()
+
+        proxmoxClient.addContainerNetwork(
+            authorization = "PVEAPIToken=${proxmoxProperties.tokenId}=${proxmoxProperties.tokenSecret}",
+            node = node,
+            vmid = vmid,
+            network = mapOf("net$index" to "name=eth$index,bridge=${proxmoxProperties.bridge},ip=dhcp"),
         )
     }
 
