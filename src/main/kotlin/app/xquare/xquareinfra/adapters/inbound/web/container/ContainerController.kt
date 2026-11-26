@@ -1,11 +1,15 @@
 package app.xquare.xquareinfra.adapters.inbound.web.container
 
 import app.xquare.xquareinfra.adapters.inbound.web.container.dtos.common.toDomain
+import app.xquare.xquareinfra.adapters.inbound.web.container.dtos.request.ConnectContainerDomainRequestDto
 import app.xquare.xquareinfra.adapters.inbound.web.container.dtos.request.CreateContainerRequestDto
 import app.xquare.xquareinfra.adapters.inbound.web.container.dtos.request.UpdateContainerSpecRequestDto
+import app.xquare.xquareinfra.adapters.inbound.web.container.dtos.response.ConnectContainerDomainResponseDto
 import app.xquare.xquareinfra.adapters.inbound.web.container.dtos.response.CreateContainerResponseDto
 import app.xquare.xquareinfra.application.container.ports.inbound.AddContainerIpCommand
 import app.xquare.xquareinfra.application.container.ports.inbound.AddContainerIpUseCase
+import app.xquare.xquareinfra.application.container.ports.inbound.ConnectContainerDomainCommand
+import app.xquare.xquareinfra.application.container.ports.inbound.ConnectContainerDomainUseCase
 import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerCommand
 import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerUseCase
 import app.xquare.xquareinfra.application.container.ports.inbound.DeleteContainerCommand
@@ -35,6 +39,7 @@ class ContainerController(
     private val createContainerUseCase: CreateContainerUseCase,
     private val updateContainerSpecUseCase: UpdateContainerSpecUseCase,
     private val addContainerIpUseCase: AddContainerIpUseCase,
+    private val connectContainerDomainUseCase: ConnectContainerDomainUseCase,
     private val deleteContainerUseCase: DeleteContainerUseCase,
 ) {
     @Operation(summary = "컨테이너 생성")
@@ -97,6 +102,25 @@ class ContainerController(
 
         addContainerIpUseCase.addContainerIp(command)
         return APiWrappedResponseDto.success()
+    }
+
+    @Operation(summary = "컨테이너 도메인 연결")
+    @PostMapping("/{containerId}/domains")
+    fun connectContainerDomain(
+        @PathVariable containerId: Long,
+        @RequestBody @Valid request: ConnectContainerDomainRequestDto,
+        @AuthenticationPrincipal user: User,
+    ): APiWrappedResponseDto<ConnectContainerDomainResponseDto> {
+        val command =
+            ConnectContainerDomainCommand(
+                user = user,
+                containerId = containerId,
+                subdomain = request.subdomain,
+                port = request.port,
+            )
+
+        val result = connectContainerDomainUseCase.connectContainerDomain(command)
+        return ConnectContainerDomainResponseDto(result.containerDomainId).toWrappedDto()
     }
 
     @Operation(summary = "컨테이너 삭제")

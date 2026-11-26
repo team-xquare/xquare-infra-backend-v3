@@ -4,6 +4,9 @@ import app.xquare.xquareinfra.adapters.outbound.proxmox.ProxmoxException
 import app.xquare.xquareinfra.application.container.ports.inbound.AddContainerIpCommand
 import app.xquare.xquareinfra.application.container.ports.inbound.AddContainerIpResult
 import app.xquare.xquareinfra.application.container.ports.inbound.AddContainerIpUseCase
+import app.xquare.xquareinfra.application.container.ports.inbound.ConnectContainerDomainCommand
+import app.xquare.xquareinfra.application.container.ports.inbound.ConnectContainerDomainResult
+import app.xquare.xquareinfra.application.container.ports.inbound.ConnectContainerDomainUseCase
 import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerCommand
 import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerResult
 import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerUseCase
@@ -13,11 +16,14 @@ import app.xquare.xquareinfra.application.container.ports.inbound.DeleteContaine
 import app.xquare.xquareinfra.application.container.ports.inbound.UpdateContainerSpecCommand
 import app.xquare.xquareinfra.application.container.ports.inbound.UpdateContainerSpecResult
 import app.xquare.xquareinfra.application.container.ports.inbound.UpdateContainerSpecUseCase
+import app.xquare.xquareinfra.application.container.ports.outbound.ContainerDomainPersistenceForContainerPort
+import app.xquare.xquareinfra.application.container.ports.outbound.ContainerDomainPort
 import app.xquare.xquareinfra.application.container.ports.outbound.ContainerPersistenceForContainerPort
 import app.xquare.xquareinfra.application.container.ports.outbound.ContainerProvisionPort
 import app.xquare.xquareinfra.application.container.ports.outbound.TeamPersistenceForContainerPort
 import app.xquare.xquareinfra.application.global.exception.CommonException
 import app.xquare.xquareinfra.domain.container.Container
+import app.xquare.xquareinfra.domain.container.ContainerDomain
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
@@ -28,9 +34,12 @@ class ContainerService(
     private val teamPersistencePort: TeamPersistenceForContainerPort,
     private val containerPersistencePort: ContainerPersistenceForContainerPort,
     private val containerProvisionPort: ContainerProvisionPort,
+    private val containerDomainPersistencePort: ContainerDomainPersistenceForContainerPort,
+    private val containerDomainPort: ContainerDomainPort,
 ) : CreateContainerUseCase,
     UpdateContainerSpecUseCase,
     AddContainerIpUseCase,
+    ConnectContainerDomainUseCase,
     DeleteContainerUseCase {
     override fun createContainer(command: CreateContainerCommand): CreateContainerResult {
         val team =
@@ -97,6 +106,40 @@ class ContainerService(
         }
 
         return AddContainerIpResult
+    }
+
+    override fun connectContainerDomain(command: ConnectContainerDomainCommand): ConnectContainerDomainResult {
+        val container =
+            containerPersistencePort.findById(command.containerId)
+                ?: throw CommonException.ContainerNotFound
+
+        if (!container.team.isMember(command.user)) {
+            throw CommonException.NotTeamMember
+        }
+
+        if (containerDomainPersistencePort.existsBySubdomain(command.subdomain)) {
+            throw ContainerException.DomainAlreadyExists
+        }
+
+        val ip =
+            try {
+                containerProvisionPort.getContainerIp(container.vmid)
+            } catch (e: ProxmoxException.ContainerNotFound) {
+                throw ContainerException.NotFoundInProxmox
+            } ?: throw ContainerException.IpNotAssigned
+
+        val proxyHostId = containerDomainPort.connectDomain(command.subdomain, ip, command.port)
+        val savedContainerDomain =
+            containerDomainPersistencePort.save(
+                ContainerDomain(
+                    container = container,
+                    subdomain = command.subdomain,
+                    port = command.port,
+                    proxyHostId = proxyHostId,
+                ),
+            )
+
+        return ConnectContainerDomainResult(containerDomainId = savedContainerDomain.id!!)
     }
 
     override fun deleteContainer(command: DeleteContainerCommand): DeleteContainerResult {

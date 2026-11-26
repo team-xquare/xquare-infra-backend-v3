@@ -18,5 +18,9 @@ object ContainerExceptionMapper {
                 ResponseEntity.status(HttpStatus.NOT_FOUND).body(ContainerErrorCode.CONTAINER_NOT_FOUND_IN_PROXMOX.toWrappedDto())
             is ContainerException.IpLimitExceeded ->
                 ResponseEntity.badRequest().body(ContainerErrorCode.IP_LIMIT_EXCEEDED.toWrappedDto())
+            is ContainerException.IpNotAssigned ->
+                ResponseEntity.status(HttpStatus.CONFLICT).body(ContainerErrorCode.IP_NOT_ASSIGNED.toWrappedDto())
+            is ContainerException.DomainAlreadyExists ->
+                ResponseEntity.badRequest().body(ContainerErrorCode.DOMAIN_ALREADY_EXISTS.toWrappedDto())
         }
 }
