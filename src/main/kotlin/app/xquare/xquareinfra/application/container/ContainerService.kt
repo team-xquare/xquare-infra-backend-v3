@@ -4,6 +4,9 @@ import app.xquare.xquareinfra.adapters.outbound.proxmox.ProxmoxException
 import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerCommand
 import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerResult
 import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerUseCase
+import app.xquare.xquareinfra.application.container.ports.inbound.DeleteContainerCommand
+import app.xquare.xquareinfra.application.container.ports.inbound.DeleteContainerResult
+import app.xquare.xquareinfra.application.container.ports.inbound.DeleteContainerUseCase
 import app.xquare.xquareinfra.application.container.ports.outbound.ContainerPersistenceForContainerPort
 import app.xquare.xquareinfra.application.container.ports.outbound.ContainerProvisionPort
 import app.xquare.xquareinfra.application.container.ports.outbound.TeamPersistenceForContainerPort
@@ -19,7 +22,8 @@ class ContainerService(
     private val teamPersistencePort: TeamPersistenceForContainerPort,
     private val containerPersistencePort: ContainerPersistenceForContainerPort,
     private val containerProvisionPort: ContainerProvisionPort,
-) : CreateContainerUseCase {
+) : CreateContainerUseCase,
+    DeleteContainerUseCase {
     override fun createContainer(command: CreateContainerCommand): CreateContainerResult {
         val team =
             teamPersistencePort.findById(command.teamId)
@@ -43,5 +47,20 @@ class ContainerService(
         val savedContainer = containerPersistencePort.save(Container(team = team, vmid = vmid, createdAt = createdAt))
 
         return CreateContainerResult(containerId = savedContainer.id!!)
+    }
+
+    override fun deleteContainer(command: DeleteContainerCommand): DeleteContainerResult {
+        val container =
+            containerPersistencePort.findById(command.containerId)
+                ?: throw CommonException.ContainerNotFound
+
+        if (!container.team.isMember(command.user)) {
+            throw CommonException.NotTeamMember
+        }
+
+        containerProvisionPort.deleteContainer(container.vmid)
+        containerPersistencePort.delete(container.id!!)
+
+        return DeleteContainerResult
     }
 }
