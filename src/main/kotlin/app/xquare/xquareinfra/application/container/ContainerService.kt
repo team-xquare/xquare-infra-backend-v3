@@ -7,6 +7,9 @@ import app.xquare.xquareinfra.application.container.ports.inbound.CreateContaine
 import app.xquare.xquareinfra.application.container.ports.inbound.DeleteContainerCommand
 import app.xquare.xquareinfra.application.container.ports.inbound.DeleteContainerResult
 import app.xquare.xquareinfra.application.container.ports.inbound.DeleteContainerUseCase
+import app.xquare.xquareinfra.application.container.ports.inbound.UpdateContainerSpecCommand
+import app.xquare.xquareinfra.application.container.ports.inbound.UpdateContainerSpecResult
+import app.xquare.xquareinfra.application.container.ports.inbound.UpdateContainerSpecUseCase
 import app.xquare.xquareinfra.application.container.ports.outbound.ContainerPersistenceForContainerPort
 import app.xquare.xquareinfra.application.container.ports.outbound.ContainerProvisionPort
 import app.xquare.xquareinfra.application.container.ports.outbound.TeamPersistenceForContainerPort
@@ -23,6 +26,7 @@ class ContainerService(
     private val containerPersistencePort: ContainerPersistenceForContainerPort,
     private val containerProvisionPort: ContainerProvisionPort,
 ) : CreateContainerUseCase,
+    UpdateContainerSpecUseCase,
     DeleteContainerUseCase {
     override fun createContainer(command: CreateContainerCommand): CreateContainerResult {
         val team =
@@ -47,6 +51,28 @@ class ContainerService(
         val savedContainer = containerPersistencePort.save(Container(team = team, vmid = vmid, createdAt = createdAt))
 
         return CreateContainerResult(containerId = savedContainer.id!!)
+    }
+
+    override fun updateContainerSpec(command: UpdateContainerSpecCommand): UpdateContainerSpecResult {
+        val container =
+            containerPersistencePort.findById(command.containerId)
+                ?: throw CommonException.ContainerNotFound
+
+        if (!container.team.isMember(command.user)) {
+            throw CommonException.NotTeamMember
+        }
+
+        if (command.cpu == null && command.memory == null && command.swap == null) {
+            return UpdateContainerSpecResult
+        }
+
+        try {
+            containerProvisionPort.updateContainerSpec(container.vmid, command.cpu, command.memory, command.swap)
+        } catch (e: ProxmoxException.ContainerNotFound) {
+            throw ContainerException.NotFoundInProxmox
+        }
+
+        return UpdateContainerSpecResult
     }
 
     override fun deleteContainer(command: DeleteContainerCommand): DeleteContainerResult {

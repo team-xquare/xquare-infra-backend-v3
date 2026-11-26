@@ -2,11 +2,14 @@ package app.xquare.xquareinfra.adapters.inbound.web.container
 
 import app.xquare.xquareinfra.adapters.inbound.web.container.dtos.common.toDomain
 import app.xquare.xquareinfra.adapters.inbound.web.container.dtos.request.CreateContainerRequestDto
+import app.xquare.xquareinfra.adapters.inbound.web.container.dtos.request.UpdateContainerSpecRequestDto
 import app.xquare.xquareinfra.adapters.inbound.web.container.dtos.response.CreateContainerResponseDto
 import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerCommand
 import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerUseCase
 import app.xquare.xquareinfra.application.container.ports.inbound.DeleteContainerCommand
 import app.xquare.xquareinfra.application.container.ports.inbound.DeleteContainerUseCase
+import app.xquare.xquareinfra.application.container.ports.inbound.UpdateContainerSpecCommand
+import app.xquare.xquareinfra.application.container.ports.inbound.UpdateContainerSpecUseCase
 import app.xquare.xquareinfra.domain.container.ContainerSpec
 import app.xquare.xquareinfra.domain.user.User
 import app.xquare.xquareinfra.infrastructure.web.dto.APiWrappedResponseDto
@@ -16,6 +19,7 @@ import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.DeleteMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -27,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/api/v1/containers")
 class ContainerController(
     private val createContainerUseCase: CreateContainerUseCase,
+    private val updateContainerSpecUseCase: UpdateContainerSpecUseCase,
     private val deleteContainerUseCase: DeleteContainerUseCase,
 ) {
     @Operation(summary = "컨테이너 생성")
@@ -53,6 +58,26 @@ class ContainerController(
 
         val result = createContainerUseCase.createContainer(command)
         return CreateContainerResponseDto(result.containerId).toWrappedDto()
+    }
+
+    @Operation(summary = "컨테이너 사양 수정")
+    @PatchMapping("/{containerId}")
+    fun updateContainerSpec(
+        @PathVariable containerId: Long,
+        @RequestBody request: UpdateContainerSpecRequestDto,
+        @AuthenticationPrincipal user: User,
+    ): APiWrappedResponseDto<Unit> {
+        val command =
+            UpdateContainerSpecCommand(
+                user = user,
+                containerId = containerId,
+                cpu = request.cpu?.toDomain(),
+                memory = request.memory?.toDomain(),
+                swap = request.swap?.toDomain(),
+            )
+
+        updateContainerSpecUseCase.updateContainerSpec(command)
+        return APiWrappedResponseDto.success()
     }
 
     @Operation(summary = "컨테이너 삭제")
