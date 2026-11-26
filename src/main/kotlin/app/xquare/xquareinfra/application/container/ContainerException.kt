@@ -10,4 +10,6 @@ sealed class ContainerException : UseCaseException() {
     data object TaskTimedOut : ContainerException()
 
     data object NotFoundInProxmox : ContainerException()
+
+    data object IpLimitExceeded : ContainerException()
 }

@@ -16,5 +16,7 @@ object ContainerExceptionMapper {
                 ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT).body(ContainerErrorCode.PROXMOX_TASK_TIMED_OUT.toWrappedDto())
             is ContainerException.NotFoundInProxmox ->
                 ResponseEntity.status(HttpStatus.NOT_FOUND).body(ContainerErrorCode.CONTAINER_NOT_FOUND_IN_PROXMOX.toWrappedDto())
+            is ContainerException.IpLimitExceeded ->
+                ResponseEntity.badRequest().body(ContainerErrorCode.IP_LIMIT_EXCEEDED.toWrappedDto())
         }
 }

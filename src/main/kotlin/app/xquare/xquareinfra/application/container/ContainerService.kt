@@ -1,6 +1,9 @@
 package app.xquare.xquareinfra.application.container
 
 import app.xquare.xquareinfra.adapters.outbound.proxmox.ProxmoxException
+import app.xquare.xquareinfra.application.container.ports.inbound.AddContainerIpCommand
+import app.xquare.xquareinfra.application.container.ports.inbound.AddContainerIpResult
+import app.xquare.xquareinfra.application.container.ports.inbound.AddContainerIpUseCase
 import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerCommand
 import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerResult
 import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerUseCase
@@ -27,6 +30,7 @@ class ContainerService(
     private val containerProvisionPort: ContainerProvisionPort,
 ) : CreateContainerUseCase,
     UpdateContainerSpecUseCase,
+    AddContainerIpUseCase,
     DeleteContainerUseCase {
     override fun createContainer(command: CreateContainerCommand): CreateContainerResult {
         val team =
@@ -73,6 +77,26 @@ class ContainerService(
         }
 
         return UpdateContainerSpecResult
+    }
+
+    override fun addContainerIp(command: AddContainerIpCommand): AddContainerIpResult {
+        val container =
+            containerPersistencePort.findById(command.containerId)
+                ?: throw CommonException.ContainerNotFound
+
+        if (!container.team.isMember(command.user)) {
+            throw CommonException.NotTeamMember
+        }
+
+        try {
+            containerProvisionPort.addContainerIp(container.vmid)
+        } catch (e: ProxmoxException.ContainerNotFound) {
+            throw ContainerException.NotFoundInProxmox
+        } catch (e: ProxmoxException.NetworkLimitExceeded) {
+            throw ContainerException.IpLimitExceeded
+        }
+
+        return AddContainerIpResult
     }
 
     override fun deleteContainer(command: DeleteContainerCommand): DeleteContainerResult {

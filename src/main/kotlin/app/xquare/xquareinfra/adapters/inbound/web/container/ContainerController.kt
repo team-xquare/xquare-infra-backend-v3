@@ -4,6 +4,8 @@ import app.xquare.xquareinfra.adapters.inbound.web.container.dtos.common.toDomai
 import app.xquare.xquareinfra.adapters.inbound.web.container.dtos.request.CreateContainerRequestDto
 import app.xquare.xquareinfra.adapters.inbound.web.container.dtos.request.UpdateContainerSpecRequestDto
 import app.xquare.xquareinfra.adapters.inbound.web.container.dtos.response.CreateContainerResponseDto
+import app.xquare.xquareinfra.application.container.ports.inbound.AddContainerIpCommand
+import app.xquare.xquareinfra.application.container.ports.inbound.AddContainerIpUseCase
 import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerCommand
 import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerUseCase
 import app.xquare.xquareinfra.application.container.ports.inbound.DeleteContainerCommand
@@ -32,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController
 class ContainerController(
     private val createContainerUseCase: CreateContainerUseCase,
     private val updateContainerSpecUseCase: UpdateContainerSpecUseCase,
+    private val addContainerIpUseCase: AddContainerIpUseCase,
     private val deleteContainerUseCase: DeleteContainerUseCase,
 ) {
     @Operation(summary = "컨테이너 생성")
@@ -77,6 +80,22 @@ class ContainerController(
             )
 
         updateContainerSpecUseCase.updateContainerSpec(command)
+        return APiWrappedResponseDto.success()
+    }
+
+    @Operation(summary = "컨테이너 IP 추가 할당")
+    @PostMapping("/{containerId}/ips")
+    fun addContainerIp(
+        @PathVariable containerId: Long,
+        @AuthenticationPrincipal user: User,
+    ): APiWrappedResponseDto<Unit> {
+        val command =
+            AddContainerIpCommand(
+                user = user,
+                containerId = containerId,
+            )
+
+        addContainerIpUseCase.addContainerIp(command)
         return APiWrappedResponseDto.success()
     }
 
