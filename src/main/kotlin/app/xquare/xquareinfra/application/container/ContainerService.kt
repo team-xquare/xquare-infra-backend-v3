@@ -179,7 +179,11 @@ class ContainerService(
         } catch (e: ProxmoxException.TaskTimedOut) {
             throw ContainerException.TaskTimedOut
         }
-        containerPersistencePort.delete(container.id!!)
+        containerDomainPersistencePort.findAllByContainerId(container.id!!).forEach {
+            containerDomainPort.disconnectDomain(it.proxyHostId)
+            containerDomainPersistencePort.delete(it.id!!)
+        }
+        containerPersistencePort.delete(container.id)
 
         return DeleteContainerResult
     }
