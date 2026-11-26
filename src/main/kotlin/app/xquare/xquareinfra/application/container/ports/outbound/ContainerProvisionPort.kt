@@ -9,4 +9,6 @@ interface ContainerProvisionPort {
         spec: ContainerSpec,
         sshPublicKey: String,
     ): Int
+
+    fun deleteContainer(vmid: Int)
 }

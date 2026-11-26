@@ -51,6 +51,16 @@ class ProxmoxContainerAdapter(
         return vmid
     }
 
+    override fun deleteContainer(vmid: Int) {
+        val node = findNode(vmid) ?: return
+
+        proxmoxClient.deleteContainer(
+            authorization = "PVEAPIToken=${proxmoxProperties.tokenId}=${proxmoxProperties.tokenSecret}",
+            node = node,
+            vmid = vmid,
+        )
+    }
+
     private fun awaitTask(
         node: String,
         upid: String,
@@ -87,4 +97,12 @@ class ProxmoxContainerAdapter(
             .minByOrNull { it.mem!!.toDouble() / it.maxmem!! }
             ?.node
             ?: throw ProxmoxException.NoAvailableNode()
+
+    private fun findNode(vmid: Int): String? =
+        proxmoxClient
+            .getVms(
+                authorization = "PVEAPIToken=${proxmoxProperties.tokenId}=${proxmoxProperties.tokenSecret}",
+            ).data
+            .find { it.type == "lxc" && it.vmid == vmid }
+            ?.node
 }
