@@ -83,6 +83,13 @@ proxmox:
   disk-storage: ${TEST_PROXMOX_DISK_STORAGE:local-lvm}
   bridge: ${TEST_PROXMOX_BRIDGE:vmbr0}
 
+nginx-proxy-manager:
+  url: ${TEST_NGINX_PROXY_MANAGER_URL:http://localhost:81}
+  identity: ${TEST_NGINX_PROXY_MANAGER_IDENTITY:test@test.com}
+  secret: ${TEST_NGINX_PROXY_MANAGER_SECRET:test-nginx-proxy-manager-secret}
+  base-domain: ${TEST_NGINX_PROXY_MANAGER_BASE_DOMAIN:test.local}
+  certificate-id: ${TEST_NGINX_PROXY_MANAGER_CERTIFICATE_ID:0}
+
 swagger:
   user: ${TEST_SWAGGER_USER:test-user}
   password: ${TEST_SWAGGER_PASSWORD:test-password}
