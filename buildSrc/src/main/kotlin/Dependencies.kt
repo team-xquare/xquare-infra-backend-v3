@@ -10,6 +10,7 @@ object Dependencies {
         const val DATA_REDIS = "org.springframework.boot:spring-boot-starter-data-redis:$VERSION"
         const val MAIL = "org.springframework.boot:spring-boot-starter-mail:$VERSION"
         const val THYMELEAF = "org.springframework.boot:spring-boot-starter-thymeleaf:$VERSION"
+        const val ACTUATOR = "org.springframework.boot:spring-boot-starter-actuator:$VERSION"
     }
 
     object SpringCloud {

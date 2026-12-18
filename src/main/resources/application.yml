@@ -101,3 +101,8 @@ proxmox:
 swagger:
   user: ${SWAGGER_USER}
   password: ${SWAGGER_PASSWORD}
+
+management:
+  health:
+    mail:
+      enabled: false
