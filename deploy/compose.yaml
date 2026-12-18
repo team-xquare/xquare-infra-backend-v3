@@ -6,10 +6,31 @@ x-logging: &logging
 
 services:
   backend:
-    image: ${BACKEND_IMAGE}
-    env_file: backend.env
+    image: ghcr.io/team-xquare/xquare-infra-backend-v3:latest
     environment:
       SPRING_CONFIG_IMPORT: "optional:configtree:/run/secrets/"
+      ARGO_WORKFLOWS_URL: ${ARGO_WORKFLOWS_URL:?}
+      CORS_CLIENT_ORIGIN: ${CORS_CLIENT_ORIGIN:?}
+      GITHUB_APP_CLIENT_ID: ${GITHUB_APP_CLIENT_ID:?}
+      GITHUB_APP_REDIRECT_URI: ${GITHUB_APP_REDIRECT_URI:?}
+      GITOPS_REPO_BRANCH: ${GITOPS_REPO_BRANCH:?}
+      GITOPS_REPO_NAME: ${GITOPS_REPO_NAME:?}
+      GITOPS_REPO_OWNER: ${GITOPS_REPO_OWNER:?}
+      VAULT_MOUNT: ${VAULT_MOUNT:?}
+      VAULT_URL: ${VAULT_URL:?}
+      MYSQL_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:?}
+      MYSQL_USER: xquare
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      MAIL_HOST: smtp.gmail.com
+      MAIL_PORT: 587
+      JPA_DDL_AUTO: update
+      JWT_ACCESS_TOKEN_EXPIRY: 36000000
+      JWT_REFRESH_TOKEN_EXPIRY: 604800000
+      OKHTTP_CACHE_DIR: build/http/cache
+      OKHTTP_CACHE_SIZE_MB: 10
+      SWAGGER_USER: swagger
+      TZ: Asia/Seoul
     secrets:
       - MYSQL_PASS
       - JWT_SECRET
@@ -27,7 +48,7 @@ services:
       redis:
         condition: service_healthy
     ports:
-      - "${BACKEND_PORT}:8080"
+      - "${BACKEND_PORT:?}:8080"
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:8080/actuator/health || exit 1"]
       interval: 10s
@@ -44,7 +65,7 @@ services:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_0900_ai_ci
     environment:
-      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?}
       MYSQL_USER: xquare
       MYSQL_ROOT_PASSWORD_FILE: /run/secrets/MYSQL_ROOT_PASSWORD
       MYSQL_PASSWORD_FILE: /run/secrets/MYSQL_PASS

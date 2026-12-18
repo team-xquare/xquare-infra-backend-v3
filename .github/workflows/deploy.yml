@@ -48,32 +48,14 @@ jobs:
     needs: build
     if: github.ref_name == 'main' || github.ref_name == 'develop'
     runs-on: ubuntu-latest
-    environment: ${{ github.ref_name == 'main' && 'prod' || 'stag' }}
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Render deploy files
-        env:
-          VARS: ${{ toJSON(vars) }}
-        run: |
-          eval "$(jq -r 'to_entries[] | "export \(.key)=\(.value | @sh)"' <<< "$VARS")"
-          export BACKEND_IMAGE="${IMAGE}:${GITHUB_SHA}"
-          for f in deploy/compose.yaml deploy/backend.env; do
-            names=$(grep -oE '\$\{[A-Z_]+\}' "$f" | tr -d '${}' | sort -u)
-            for n in $names; do
-              if [ -z "${!n}" ]; then
-                echo "::error::${DEPLOY_ENV} environment variable ${n} is not set"
-                exit 1
-              fi
-            done
-            envsubst "$(printf '${%s} ' $names)" < "$f" > "$f.rendered"
-            mv "$f.rendered" "$f"
-          done
-
       - name: Publish deploy branch
         run: |
+          sed -i -E "s#(image: ${IMAGE}):[^[:space:]]+#\1:${GITHUB_SHA}#" deploy/compose.yaml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit --allow-empty -am "deploy(${DEPLOY_ENV}): backend ${GITHUB_SHA::7}"
