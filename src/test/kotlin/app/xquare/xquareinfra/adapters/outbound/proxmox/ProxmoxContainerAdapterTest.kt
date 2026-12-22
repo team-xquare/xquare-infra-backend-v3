@@ -139,6 +139,13 @@ class ProxmoxContainerAdapterTest {
         assertFailsWith<ProxmoxException> { adapter.deleteContainer(100) }
     }
 
+    @Test
+    fun `스펙 수정은 바꾸는 값만 보낸다`() {
+        adapter.updateContainerSpec(100, cpu = null, memory = ContainerMemory.GB_2, swap = null)
+
+        assertEquals(listOf("""{"memory":2048}"""), FakeProxmox.updates)
+    }
+
     companion object {
         @JvmStatic
         @DynamicPropertySource
