@@ -54,11 +54,15 @@ class ProxmoxContainerAdapter(
     override fun deleteContainer(vmid: Int) {
         val node = findNode(vmid) ?: return
 
-        proxmoxClient.deleteContainer(
-            authorization = "PVEAPIToken=${proxmoxProperties.tokenId}=${proxmoxProperties.tokenSecret}",
-            node = node,
-            vmid = vmid,
-        )
+        val upid =
+            proxmoxClient
+                .deleteContainer(
+                    authorization = "PVEAPIToken=${proxmoxProperties.tokenId}=${proxmoxProperties.tokenSecret}",
+                    node = node,
+                    vmid = vmid,
+                ).data
+
+        awaitTask(node, upid)
     }
 
     private fun awaitTask(

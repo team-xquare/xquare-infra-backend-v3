@@ -58,7 +58,13 @@ class ContainerService(
             throw CommonException.NotTeamMember
         }
 
-        containerProvisionPort.deleteContainer(container.vmid)
+        try {
+            containerProvisionPort.deleteContainer(container.vmid)
+        } catch (e: ProxmoxException.TaskFailed) {
+            throw ContainerException.TaskFailed
+        } catch (e: ProxmoxException.TaskTimedOut) {
+            throw ContainerException.TaskTimedOut
+        }
         containerPersistencePort.delete(container.id!!)
 
         return DeleteContainerResult
