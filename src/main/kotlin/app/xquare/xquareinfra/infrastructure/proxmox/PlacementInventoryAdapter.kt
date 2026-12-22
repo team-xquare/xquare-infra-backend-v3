@@ -10,35 +10,20 @@ import app.xquare.xquareinfra.application.placement.PoolKey
 import app.xquare.xquareinfra.application.placement.Template
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.springframework.stereotype.Component
 import java.io.IOException
 import java.security.GeneralSecurityException
+import java.time.Duration
 import java.time.Instant
-import java.util.concurrent.TimeUnit
 
 @Component
 class PlacementInventoryAdapter(
     client: OkHttpClient,
     private val config: ProxmoxProperties,
-    private val mapper: ObjectMapper,
+    mapper: ObjectMapper,
 ) : PlacementInventory {
-    private val http by lazy {
-        ProxmoxFeignConfig()
-            .buildHttpClient(client, config)
-            .newBuilder()
-            .apply {
-                interceptors().clear() // Do not log catalog identifiers or cache an inventory snapshot.
-                networkInterceptors().clear()
-                cache(null)
-                followRedirects(false)
-                followSslRedirects(false)
-                retryOnConnectionFailure(false)
-                callTimeout(3, TimeUnit.SECONDS)
-            }.build()
-    }
+    private val http = ProxmoxHttp(client, config, mapper, Duration.ofSeconds(3))
 
     override fun read(profile: PlacementProfile): Inventory? {
         if (!profile.valid() || !clusterIdPattern.matches(config.clusterId)) return null
@@ -149,29 +134,7 @@ class PlacementInventoryAdapter(
             vararg query: Pair<String, String>,
         ): JsonNode {
             require(Instant.now() < started.plus(PlacementPolicy.maxAge))
-            val url = config.url.toHttpUrl()
-            require(url.isHttps)
-            require(config.tokenId.isNotBlank() && config.tokenSecret.isNotBlank())
-            val endpoint =
-                url
-                    .newBuilder()
-                    .addPathSegments(
-                        "api2/json/$path",
-                    ).apply { query.forEach { (key, value) -> addQueryParameter(key, value) } }
-                    .build()
-            val request =
-                Request
-                    .Builder()
-                    .url(endpoint)
-                    .header("Authorization", "PVEAPIToken=${config.tokenId}=${config.tokenSecret}")
-                    .header("Cache-Control", "no-cache, no-store")
-                    .build()
-            return http.newCall(request).execute().use { response ->
-                if (!response.isSuccessful || response.header("Age")?.let { it != "0" } == true) throw IOException()
-                val bytes = response.body?.byteStream()?.readNBytes(MAX_BYTES + 1) ?: throw IOException()
-                require(bytes.size <= MAX_BYTES)
-                mapper.readTree(bytes)?.get("data")?.takeUnless { it.isNull } ?: throw IOException()
-            }
+            return http.get(path, *query)
         }
     }
 
@@ -183,34 +146,12 @@ class PlacementInventoryAdapter(
 
     private companion object {
         val exactRawBlockStores = setOf("rbd", "lvmthin")
-        const val MAX_BYTES = 1024 * 1024
         val clusterIdPattern = Regex("[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
         val uuidPattern = Regex("[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}")
         val digestPattern = Regex("[0-9a-fA-F]{40}")
         val labelPattern = Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
         val guestOsTypes = setOf("other", "wxp", "w2k", "w2k3", "w2k8", "wvista", "win7", "win8", "win10", "win11", "l24", "l26", "solaris")
         val simpleDisk = Regex("(?:file=)?([A-Za-z0-9_.-]+):base-([1-9][0-9]*)-disk-[0-9]+,size=([1-9][0-9]*)([KMGT])")
-
-        fun JsonNode.text(key: String) = get(key)?.takeIf { it.isTextual }?.textValue()
-
-        fun JsonNode.number(key: String) = get(key)?.takeIf { it.isIntegralNumber && it.canConvertToLong() }?.longValue()
-
-        fun JsonNode.flag(key: String): Boolean? =
-            get(key)?.let {
-                when {
-                    it.isBoolean -> it.booleanValue()
-                    number(key) == 1L -> true
-                    number(key) == 0L -> false
-                    else -> null
-                }
-            }
-
-        fun List<JsonNode>.store(
-            name: String,
-            kind: String,
-        ) = singleOrNull { it.text("storage") == name }?.takeIf {
-            it.flag("active") == true && it.flag("enabled") == true && kind in it.text("content").orEmpty().split(',')
-        }
 
         private fun JsonNode.supportedField(key: String): Boolean =
             when (key) {
