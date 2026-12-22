@@ -30,7 +30,7 @@ class ProxmoxGuestDiskAdapterContractTest {
         Fixture(GuestKind.LXC).use { f ->
             val disk = f.add(8, "/data")
 
-            assertEquals(GuestDisk("mp0", 8 * GIB, "/data", includedInBackup = true), disk)
+            assertEquals(GuestDisk("local-lvm:vm-105-disk-1@1001", "mp0", 8 * GIB, "/data", includedInBackup = true), disk)
             val write = f.server.writes.single()
             assertEquals("PUT", write.method)
             assertEquals("nodes/n2/lxc/105/config", write.path)
@@ -42,7 +42,7 @@ class ProxmoxGuestDiskAdapterContractTest {
     @Test
     fun `QEMU 디스크는 scsi 슬롯에 만들고 hotplug가 안 되면 반영 대기로 표시한다`() {
         Fixture(GuestKind.QEMU).use { f ->
-            assertEquals(GuestDisk("scsi1", 8 * GIB, null, includedInBackup = true), f.add(8, null))
+            assertEquals(GuestDisk("local-lvm:vm-105-disk-1@1001", "scsi1", 8 * GIB, null, includedInBackup = true), f.add(8, null))
             assertEquals(
                 mapOf("scsi1" to "local-lvm:8", "digest" to "digest-0"),
                 f.server.writes
@@ -52,7 +52,10 @@ class ProxmoxGuestDiskAdapterContractTest {
         }
         Fixture(GuestKind.QEMU).use { f ->
             f.deferAdds = true
-            assertEquals(GuestDisk("scsi1", 8 * GIB, null, includedInBackup = true, pending = true), f.add(8, null))
+            assertEquals(
+                GuestDisk("local-lvm:vm-105-disk-1@1001", "scsi1", 8 * GIB, null, includedInBackup = true, pending = true),
+                f.add(8, null),
+            )
         }
     }
 
@@ -66,15 +69,59 @@ class ProxmoxGuestDiskAdapterContractTest {
 
             assertEquals(
                 listOf(
-                    GuestDisk("rootfs", 8 * GIB, null, includedInBackup = true),
-                    GuestDisk("mp0", 512L * 1024 * 1024, "/data", includedInBackup = false),
-                    GuestDisk("unused0", null, null, includedInBackup = false),
+                    GuestDisk("local-lvm:vm-105-disk-0@1000", "rootfs", 8 * GIB, null, includedInBackup = true),
+                    GuestDisk("local-lvm:vm-105-disk-1@1001", "mp0", 512L * 1024 * 1024, "/data", includedInBackup = false),
+                    GuestDisk("local-lvm:vm-105-disk-7@1002", "unused0", GIB, null, includedInBackup = false),
                 ),
                 f.list(),
             )
             // 숨긴 슬롯도 비어 있는 것으로 보지 않는다.
             assertEquals("mp3", f.add(1, "/new").slot)
-            assertThrows<GuestException.DiskNotFound> { f.delete("mp1") }
+            assertThrows<GuestException.DiskNotFound> { f.deleteById("/mnt/host-secret") }
+            assertThrows<GuestException.MountPathInUse> { f.add(1, "/host") }
+        }
+    }
+
+    @Test
+    fun `목록을 본 뒤 같은 자리에 새로 만든 디스크는 지우지 않는다`() {
+        Fixture(GuestKind.LXC).use { f ->
+            val listed = f.add(8, "/data")
+            val config = f.config.toMap()
+            f.deleteById(listed.id)
+            val replacement = f.add(8, "/data")
+            // Proxmox가 볼륨 이름까지 다시 써서 설정은 완전히 같다.
+            assertEquals(config, f.config.toMap())
+
+            assertThrows<GuestException.DiskNotFound> { f.deleteById(listed.id) }
+            assertEquals(config, f.config.toMap())
+            f.deleteById(replacement.id)
+            assertEquals(setOf("rootfs"), f.config.keys)
+        }
+    }
+
+    @Test
+    fun `스토리지가 생성 시각을 주지 않으면 볼륨 이름으로 구분한다`() {
+        Fixture(GuestKind.LXC).use { f ->
+            f.reportsCreation = false
+            assertEquals("local-lvm:vm-105-disk-1", f.add(8, "/data").id)
+            f.deleteById("local-lvm:vm-105-disk-1")
+            assertEquals(setOf("rootfs"), f.config.keys)
+        }
+    }
+
+    @Test
+    fun `떼어 낸 뒤 게스트가 켜졌으면 볼륨을 남긴다`() {
+        for (kind in GuestKind.entries) {
+            Fixture(kind).use { f ->
+                val slot = kind.dataSlots.first()
+                f.config[slot] = "local-lvm:vm-105-disk-1,size=1G"
+                f.beforeWrite = { f.status = "running" }
+
+                assertThrows<GuestException.OutcomeUnknown> { f.delete(slot) }
+
+                assertEquals(1, f.server.writes.size)
+                assertEquals("local-lvm:vm-105-disk-1", f.config["unused0"])
+            }
         }
     }
 
@@ -111,6 +158,22 @@ class ProxmoxGuestDiskAdapterContractTest {
     }
 
     @Test
+    fun `QEMU 볼륨 제거가 실패해도 삭제 예약을 남기지 않고 다시 지울 수 있다`() {
+        Fixture(GuestKind.QEMU).use { f ->
+            f.config["scsi1"] = "local-lvm:vm-105-disk-1,size=1G"
+            f.failVolumeRemoval = true
+
+            assertThrows<GuestException.OutcomeUnknown> { f.delete("scsi1") }
+            assertEquals(emptySet(), f.pendingDeletes)
+            assertEquals(listOf("scsi0", "unused0"), f.list().map { it.slot })
+
+            f.failVolumeRemoval = false
+            f.delete("unused0")
+            assertEquals(setOf("scsi0"), f.config.keys)
+        }
+    }
+
+    @Test
     fun `확인한 뒤 컨테이너가 켜지면 삭제가 미뤄지므로 결과 불명이다`() {
         Fixture(GuestKind.LXC).use { f ->
             f.config["mp0"] = "local-lvm:vm-105-disk-1,mp=/data,size=1G"
@@ -123,7 +186,7 @@ class ProxmoxGuestDiskAdapterContractTest {
     }
 
     @Test
-    fun `QEMU 디스크 삭제는 digest와 force를 함께 보내고 부팅 순서에 있으면 거절한다`() {
+    fun `QEMU 디스크도 떼어 낸 뒤 지우고 부팅 순서에 있으면 거절한다`() {
         Fixture(GuestKind.QEMU).use { f ->
             f.config["scsi1"] = "local-lvm:vm-105-disk-1,size=1G"
             f.config["scsi2"] = "local-lvm:vm-105-disk-2,size=1G"
@@ -133,10 +196,8 @@ class ProxmoxGuestDiskAdapterContractTest {
             f.delete("scsi1")
 
             assertEquals(
-                mapOf("delete" to "scsi1", "force" to "1", "digest" to "digest-0"),
-                f.server.writes
-                    .single()
-                    .params,
+                listOf(mapOf("delete" to "scsi1", "digest" to "digest-0"), mapOf("delete" to "unused0", "digest" to "digest-1")),
+                f.server.writes.map { it.params },
             )
         }
     }
@@ -238,7 +299,8 @@ class ProxmoxGuestDiskAdapterContractTest {
                 kind.rootSlot to "local-lvm:vm-105-disk-0,size=8G",
             )
         private val pendingAdds = mutableMapOf<String, String>()
-        private val pendingDeletes = mutableSetOf<String>()
+        val pendingDeletes = mutableSetOf<String>()
+        var failVolumeRemoval = false
         val snapshots = mutableListOf<String>()
         var revision = 0
         var status: String? = "stopped"
@@ -249,7 +311,9 @@ class ProxmoxGuestDiskAdapterContractTest {
         var beforeWrite: () -> Unit = {}
         var storage: Map<String, Any> =
             mapOf("storage" to "local-lvm", "active" to 1, "enabled" to 1, "content" to "images,rootdir", "avail" to 100 * GIB)
-        private var nextDisk = 20
+        var reportsCreation = true
+        private val createdAt = mutableMapOf<String, Int>()
+        private var clock = 1000
         private val api = ProxmoxGuestApi(OkHttpClient(), server.properties, ObjectMapper())
         private val service =
             GuestDiskService(
@@ -271,19 +335,40 @@ class ProxmoxGuestDiskAdapterContractTest {
             server.get("$base/status/current") { mapOf("status" to status) }
             server.get("$base/snapshot") { (snapshots + "current").map { mapOf("name" to it) } }
             server.get("nodes/n2/storage") { listOf(storage) }
+            server.get("nodes/n2/storage/local-lvm/content") {
+                volumes().map {
+                    mapOf("volid" to it, "size" to GIB) + if (reportsCreation) mapOf("ctime" to createdAt.getValue(it)) else emptyMap()
+                }
+            }
             server.on("PUT", "$base/config") { call -> intercept(call) ?: update(call) }
         }
 
+        private fun volumes(): Set<String> {
+            val volumes = (config.values + pendingAdds.values).map { it.substringBefore(',') }.filter { "vm-$VMID-disk-" in it }.toSet()
+            createdAt.keys.retainAll(volumes)
+            volumes.forEach { volume -> createdAt.getOrPut(volume) { clock++ } }
+            return volumes
+        }
+
         private fun update(call: Call): Reply {
+            volumes()
             beforeWrite()
             if (call.params["digest"] != "digest-$revision") return Reply(null, 500)
             call.params["delete"]?.let { slot ->
                 val value = config[slot] ?: return Reply(null)
+                val forced = call.params["force"] == "1"
+                if (failVolumeRemoval && slot.startsWith("unused")) return Reply(null, 500)
+                if (failVolumeRemoval && forced) {
+                    // QEMU는 삭제를 pending에 먼저 저장하므로 볼륨 제거가 실패해도 예약이 남는다.
+                    pendingDeletes += slot
+                    revision++
+                    return Reply(null, 400)
+                }
                 if (deferDeletes) {
                     pendingDeletes += slot
                 } else {
                     config.remove(slot)
-                    if (kind == GuestKind.LXC && slot.startsWith("mp")) {
+                    if (!forced && !slot.startsWith("unused")) {
                         config[generateSequence(0) { it + 1 }.map { "unused$it" }.first { it !in config }] = value.substringBefore(',')
                     }
                 }
@@ -292,8 +377,11 @@ class ProxmoxGuestDiskAdapterContractTest {
                 val (storage, size) = value.substringBefore(',').split(':')
                 val options = value.split(',').drop(1) + "size=${size}G"
                 val target = if (deferAdds) pendingAdds else config
-                target[slot] = "$storage:vm-$VMID-disk-${nextDisk++},${options.joinToString(",")}"
+                // Proxmox는 지운 볼륨의 번호를 포함해 비어 있는 가장 낮은 번호를 쓴다.
+                val volume = generateSequence(0) { it + 1 }.map { "$storage:vm-$VMID-disk-$it" }.first { it !in volumes() }
+                target[slot] = "$volume,${options.joinToString(",")}"
             }
+            volumes()
             revision++
             return Reply(null)
         }
@@ -305,8 +393,10 @@ class ProxmoxGuestDiskAdapterContractTest {
             mountPath: String?,
         ) = service.addDisk(AddGuestDiskCommand(GuestFixtures.member, VMID, sizeGib, mountPath)).disk
 
-        fun delete(slot: String) {
-            service.deleteDisk(DeleteGuestDiskCommand(GuestFixtures.member, VMID, slot))
+        fun delete(slot: String) = deleteById(list().single { it.slot == slot }.id)
+
+        fun deleteById(diskId: String) {
+            service.deleteDisk(DeleteGuestDiskCommand(GuestFixtures.member, VMID, diskId))
         }
 
         override fun close() = server.close()

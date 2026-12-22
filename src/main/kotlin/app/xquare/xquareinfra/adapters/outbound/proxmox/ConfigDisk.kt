@@ -3,6 +3,12 @@ package app.xquare.xquareinfra.adapters.outbound.proxmox
 import app.xquare.xquareinfra.domain.guest.GuestDisk
 import app.xquare.xquareinfra.domain.guest.GuestKind
 
+/** 스토리지 목록에서 읽은 볼륨 정보 */
+internal data class StoredVolume(
+    val createdAt: Long?,
+    val sizeBytes: Long?,
+)
+
 /** 게스트 설정의 `슬롯: 볼륨,옵션=값,...` 한 줄 */
 internal data class ConfigDisk(
     val slot: String,
@@ -19,6 +25,7 @@ internal data class ConfigDisk(
 
     fun toGuestDisk(
         kind: GuestKind,
+        stored: StoredVolume?,
         pending: Boolean,
     ): GuestDisk {
         val detached = slot.startsWith(GuestDisk.DETACHED_PREFIX)
@@ -28,7 +35,15 @@ internal data class ConfigDisk(
                 GuestKind.LXC -> slot == kind.rootSlot || options["backup"] == "1"
                 GuestKind.QEMU -> options["backup"] != "0"
             }
-        return GuestDisk(slot, sizeBytes, options["mp"], backup && !detached, pending)
+        return GuestDisk(
+            // ZFS와 RBD는 생성 시각을 주지 않는다. 그때는 볼륨 이름만으로 구분한다.
+            id = listOfNotNull(volume, stored?.createdAt).joinToString("@"),
+            slot = slot,
+            sizeBytes = sizeBytes ?: stored?.sizeBytes,
+            mountPath = options["mp"],
+            includedInBackup = backup && !detached,
+            pending = pending,
+        )
     }
 
     companion object {

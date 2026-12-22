@@ -1,6 +1,8 @@
 package app.xquare.xquareinfra.domain.guest
 
 data class GuestDisk(
+    /** 볼륨과 그 생성 시각. 슬롯과 볼륨 이름은 지운 뒤 다시 쓰이므로 삭제할 디스크는 이 값으로 가리킨다. */
+    val id: String,
     val slot: String,
     val sizeBytes: Long?,
     /** LXC 마운트 지점. QEMU 디스크와 분리된 디스크는 null이다. */

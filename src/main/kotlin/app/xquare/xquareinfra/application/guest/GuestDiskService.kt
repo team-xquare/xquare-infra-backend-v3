@@ -36,14 +36,14 @@ class GuestDiskService(
         if (!isMountPathAllowed(guest.kind, command.mountPath)) throw GuestException.InvalidMountPath
 
         val state = read(guest)
-        if (command.mountPath != null && state.disks.any { it.mountPath == command.mountPath }) {
-            throw GuestException.MountPathInUse
-        }
+        if (command.mountPath in state.mountPaths) throw GuestException.MountPathInUse
         val slot =
             guest.kind.dataSlots.firstOrNull { it !in state.occupiedSlots }
                 ?: throw GuestException.NoFreeDiskSlot
+        val requested = command.sizeGib * BYTES_PER_GIB
+        if (requested > properties.maxTotalGib * BYTES_PER_GIB - addedBytes(guest, state)) throw GuestException.DiskQuotaExceeded
         val available = guestDiskPort.availableBytes(guest, state) ?: throw GuestException.InsufficientStorage
-        if (command.sizeGib * BYTES_PER_GIB > available) throw GuestException.InsufficientStorage
+        if (requested > available) throw GuestException.InsufficientStorage
 
         guestDiskPort.add(guest, state, slot, command.sizeGib, command.mountPath)
         val added = readAfterChange(guest).disks.find { it.slot == slot } ?: throw GuestException.OutcomeUnknown
@@ -53,7 +53,7 @@ class GuestDiskService(
     override fun deleteDisk(command: DeleteGuestDiskCommand): DeleteGuestDiskResult {
         val guest = guestPersistencePort.findAuthorized(command.user, command.vmid)
         val state = read(guest)
-        val disk = state.disks.find { it.slot == command.slot } ?: throw GuestException.DiskNotFound
+        val disk = state.disks.find { it.id == command.diskId } ?: throw GuestException.DiskNotFound
         if (disk.slot in state.bootSlots || (disk.slot !in guest.kind.dataSlots && !disk.detached)) {
             throw GuestException.DiskNotDeletable
         }
@@ -63,9 +63,18 @@ class GuestDiskService(
         if (guestDiskPort.hasSnapshots(guest, state)) throw GuestException.GuestHasSnapshots
 
         guestDiskPort.delete(guest, state, disk.slot)
-        if (readAfterChange(guest).disks.any { it.slot == disk.slot }) throw GuestException.OutcomeUnknown
+        if (readAfterChange(guest).disks.any { it.slot == disk.slot || it.id == disk.id }) throw GuestException.OutcomeUnknown
         return DeleteGuestDiskResult
     }
+
+    /** 떼어 내기만 한 디스크도 자리를 차지하므로 포함한다. 크기를 모르면 한 개의 최대 크기로 센다. */
+    private fun addedBytes(
+        guest: Guest,
+        state: GuestDiskState,
+    ): Long =
+        state.disks
+            .filter { it.slot != guest.kind.rootSlot }
+            .sumOf { it.sizeBytes ?: (properties.maxGib * BYTES_PER_GIB) }
 
     private fun read(guest: Guest): GuestDiskState = guestDiskPort.read(guest) ?: throw GuestException.GuestNotFound
 

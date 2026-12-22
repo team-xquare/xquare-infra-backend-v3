@@ -339,6 +339,7 @@ class ProxmoxGuestBackupAdapterContractTest {
                 )
             }
             server.get("nodes/n2/storage/vault/content") { backups }
+            server.get("nodes/n2/storage/local-lvm/content") { emptyList<Any>() }
             server.get("nodes/n2/vzdump/extractconfig") { archiveConfig }
             server.on("GET", "nodes/n2/tasks") { call ->
                 val tasks = if (call.params["typefilter"] == "vzdump") activeBackups else restoreTasks

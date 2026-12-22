@@ -64,6 +64,20 @@ class GuestDiskServiceTest {
     }
 
     @Test
+    fun `추가 디스크의 합이 상한과 같을 때까지 만들고 떼어 낸 디스크와 크기를 모르는 디스크도 센다`() {
+        fun port(vararg sizes: Pair<String, Long?>) =
+            FakeDiskPort(GuestKind.LXC, "rootfs").apply { disks += sizes.map { (slot, size) -> disk(slot, sizeBytes = size) } }
+
+        for (used in listOf(port("mp0" to 192 * GIB), port("mp0" to 92 * GIB, "unused0" to null))) {
+            add(used, GuestKind.LXC, sizeGib = 8)
+            assertEquals(1, used.changes.size)
+        }
+        for (used in listOf(port("mp0" to 192 * GIB + 1), port("mp0" to 93 * GIB, "unused0" to null), port("mp0" to 500 * GIB))) {
+            assertRejected<GuestException.DiskQuotaExceeded>(used) { add(it, GuestKind.LXC, sizeGib = 8) }
+        }
+    }
+
+    @Test
     fun `마운트 경로에 Proxmox 옵션이나 시스템 경로를 넣을 수 없다`() {
         val rejected =
             listOf(
@@ -130,8 +144,8 @@ class GuestDiskServiceTest {
 
         assertThrows<CommonException.NotTeamMember> { service.listDisks(ListGuestDisksQuery(outsider, VMID)) }
         assertThrows<CommonException.NotTeamMember> { service.addDisk(AddGuestDiskCommand(outsider, VMID, 1, "/data")) }
-        assertThrows<CommonException.NotTeamMember> { service.deleteDisk(DeleteGuestDiskCommand(outsider, VMID, "mp0")) }
-        assertThrows<GuestException.GuestNotFound> { service.deleteDisk(DeleteGuestDiskCommand(GuestFixtures.member, VMID + 1, "mp0")) }
+        assertThrows<CommonException.NotTeamMember> { service.deleteDisk(DeleteGuestDiskCommand(outsider, VMID, "id-mp0")) }
+        assertThrows<GuestException.GuestNotFound> { service.deleteDisk(DeleteGuestDiskCommand(GuestFixtures.member, VMID + 1, "id-mp0")) }
         assertEquals(0, port.reads)
         assertEquals(emptyList(), port.changes)
     }
@@ -198,7 +212,7 @@ class GuestDiskServiceTest {
     private fun service(
         port: GuestDiskPort,
         kind: GuestKind,
-    ) = GuestDiskService(FakeGuestPersistencePort(GuestFixtures.guest(kind)), port, GuestDiskProperties(maxGib = 100))
+    ) = GuestDiskService(FakeGuestPersistencePort(GuestFixtures.guest(kind)), port, GuestDiskProperties(maxGib = 100, maxTotalGib = 200))
 
     private fun add(
         port: GuestDiskPort,
@@ -212,7 +226,7 @@ class GuestDiskServiceTest {
         kind: GuestKind,
         slot: String,
     ) {
-        service(port, kind).deleteDisk(DeleteGuestDiskCommand(GuestFixtures.member, VMID, slot))
+        service(port, kind).deleteDisk(DeleteGuestDiskCommand(GuestFixtures.member, VMID, "id-$slot"))
     }
 
     private class FakeDiskPort(
@@ -234,8 +248,10 @@ class GuestDiskServiceTest {
             reads++
             if (failReadsAfterChange && changes.isNotEmpty()) throw GuestException.ProxmoxUnavailable
             if (missing) return null
-            return GuestDiskState("n1", "digest", "local-lvm", disks.toList(), disks.map { it.slot }.toSet(), bootSlots)
+            return GuestDiskState("n1", "digest", "local-lvm", disks.toList(), disks.map { it.slot }.toSet(), bootSlots, mountPaths())
         }
+
+        private fun mountPaths() = disks.mapNotNull { it.mountPath }.toSet()
 
         override fun availableBytes(
             guest: Guest,
@@ -278,6 +294,7 @@ class GuestDiskServiceTest {
             slot: String,
             mountPath: String? = null,
             pending: Boolean = false,
-        ) = GuestDisk(slot, GIB, mountPath, includedInBackup = true, pending = pending)
+            sizeBytes: Long? = GIB,
+        ) = GuestDisk("id-$slot", slot, sizeBytes, mountPath, includedInBackup = true, pending = pending)
     }
 }

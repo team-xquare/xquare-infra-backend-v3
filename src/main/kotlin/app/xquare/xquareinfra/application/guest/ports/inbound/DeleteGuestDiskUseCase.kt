@@ -5,7 +5,8 @@ import app.xquare.xquareinfra.domain.user.User
 data class DeleteGuestDiskCommand(
     val user: User,
     val vmid: Int,
-    val slot: String,
+    /** 목록에서 받은 [app.xquare.xquareinfra.domain.guest.GuestDisk.id] */
+    val diskId: String,
 )
 
 object DeleteGuestDiskResult

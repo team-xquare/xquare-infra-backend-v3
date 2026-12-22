@@ -102,6 +102,7 @@ proxmox:
 guest:
   disk:
     max-gib: ${GUEST_DISK_MAX_GIB:100}
+    max-total-gib: ${GUEST_DISK_MAX_TOTAL_GIB:200}
   backup:
     storage: ${GUEST_BACKUP_STORAGE:}
 

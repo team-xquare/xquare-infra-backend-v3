@@ -12,6 +12,8 @@ data class GuestDiskState(
     val disks: List<GuestDisk>,
     val occupiedSlots: Set<String>,
     val bootSlots: Set<String>,
+    /** 노출하지 않는 호스트 경로 마운트까지 포함한, 이미 쓰는 LXC 마운트 경로 */
+    val mountPaths: Set<String>,
 )
 
 /** 조회는 ProxmoxUnavailable, 변경은 ProxmoxRejected나 OutcomeUnknown으로 실패한다. 변경을 자동으로 재시도하지 않는다. */
@@ -43,6 +45,7 @@ interface GuestDiskPort {
         mountPath: String?,
     )
 
+    /** 볼륨까지 지운다. 떼어 낸 뒤 게스트가 켜졌으면 볼륨을 남기고 OutcomeUnknown으로 끝낸다. */
     fun delete(
         guest: Guest,
         state: GuestDiskState,
