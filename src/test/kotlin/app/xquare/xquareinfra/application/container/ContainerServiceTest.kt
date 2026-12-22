@@ -2,6 +2,7 @@ package app.xquare.xquareinfra.application.container
 
 import app.xquare.xquareinfra.adapters.outbound.proxmox.ProxmoxException
 import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerCommand
+import app.xquare.xquareinfra.application.container.ports.inbound.DeleteContainerCommand
 import app.xquare.xquareinfra.domain.container.ContainerCpu
 import app.xquare.xquareinfra.domain.container.ContainerMemory
 import app.xquare.xquareinfra.domain.container.ContainerOs
@@ -14,6 +15,7 @@ import app.xquare.xquareinfra.testFixtures.FakeContainerPersistencePort
 import app.xquare.xquareinfra.testFixtures.FakeContainerProvisionPort
 import app.xquare.xquareinfra.testFixtures.FakeTeamPersistencePort
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -61,5 +63,14 @@ class ContainerServiceTest {
 
         assertFailsWith<ContainerException.TaskTimedOut> { service.createContainer(createCommand) }
         assertTrue(containers.saved.isEmpty())
+    }
+
+    @Test
+    fun `삭제 작업이 실패하면 컨테이너를 남긴다`() {
+        val containerId = service.createContainer(createCommand).containerId
+        provision.failure = ProxmoxException.TaskFailed()
+
+        assertFailsWith<ContainerException.TaskFailed> { service.deleteContainer(DeleteContainerCommand(admin, containerId)) }
+        assertEquals(1, containers.saved.size)
     }
 }

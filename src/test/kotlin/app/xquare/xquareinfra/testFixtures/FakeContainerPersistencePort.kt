@@ -6,9 +6,15 @@ import app.xquare.xquareinfra.domain.container.Container
 class FakeContainerPersistencePort : ContainerPersistenceForContainerPort {
     val saved = mutableMapOf<Long, Container>()
 
+    override fun findById(containerId: Long): Container? = saved[containerId]
+
     override fun save(container: Container): Container {
         val withId = container.copy(id = saved.size + 1L)
         saved[withId.id!!] = withId
         return withId
+    }
+
+    override fun delete(containerId: Long) {
+        saved.remove(containerId)
     }
 }

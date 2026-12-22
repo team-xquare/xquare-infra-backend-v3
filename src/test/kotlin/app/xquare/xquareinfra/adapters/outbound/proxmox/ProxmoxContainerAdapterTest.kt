@@ -132,6 +132,13 @@ class ProxmoxContainerAdapterTest {
         assertFailsWith<ProxmoxException> { create() }
     }
 
+    @Test
+    fun `삭제 작업이 실패하면 예외를 던진다`() {
+        FakeProxmox.taskStatuses = ArrayDeque(listOf(FAILED))
+
+        assertFailsWith<ProxmoxException> { adapter.deleteContainer(100) }
+    }
+
     companion object {
         @JvmStatic
         @DynamicPropertySource

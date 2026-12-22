@@ -19,4 +19,8 @@ class FakeContainerProvisionPort : ContainerProvisionPort {
         failure?.let { throw it }
         return 100
     }
+
+    override fun deleteContainer(vmid: Int) {
+        failure?.let { throw it }
+    }
 }
