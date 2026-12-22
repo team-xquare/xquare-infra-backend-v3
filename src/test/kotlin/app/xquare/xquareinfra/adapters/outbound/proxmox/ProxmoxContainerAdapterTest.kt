@@ -21,6 +21,7 @@ import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
@@ -30,6 +31,7 @@ private object FakeProxmox {
     var config = "{}"
     var interfaces = "[]"
     val updates = mutableListOf<String>()
+    val creates = mutableListOf<String>()
 
     val url: String by lazy { start() }
 
@@ -48,6 +50,9 @@ private object FakeProxmox {
             val path = exchange.requestURI.path.removePrefix("/api2/json")
             if (exchange.requestMethod == "PUT") {
                 updates += exchange.requestBody.readBytes().decodeToString()
+            }
+            if (exchange.requestMethod == "POST") {
+                creates += exchange.requestBody.readBytes().decodeToString()
             }
             val data =
                 when {
@@ -99,6 +104,7 @@ class ProxmoxContainerAdapterTest {
         FakeProxmox.statusRequests = 0
         FakeProxmox.config = "{}"
         FakeProxmox.updates.clear()
+        FakeProxmox.creates.clear()
     }
 
     private fun create() = adapter.createContainer(1, "app", spec, "ssh-ed25519 AAAA")
@@ -130,6 +136,25 @@ class ProxmoxContainerAdapterTest {
         FakeProxmox.taskStatuses = ArrayDeque(listOf(RUNNING))
 
         assertFailsWith<ProxmoxException> { create() }
+    }
+
+    @Test
+    fun `사용 중인 IP 를 건너뛰고 고정 IP 를 붙인다`() {
+        FakeProxmox.taskStatuses = ArrayDeque(listOf(OK))
+        FakeProxmox.config = """{"net0":"name=eth0,bridge=vmbr0,ip=192.0.2.100/24,gw=192.0.2.1"}"""
+
+        create()
+
+        assertContains(FakeProxmox.creates.single(), "ip=192.0.2.101/24,gw=192.0.2.1")
+    }
+
+    @Test
+    fun `남은 IP 가 없으면 예외를 던진다`() {
+        FakeProxmox.config =
+            """{"net0":"name=eth0,ip=192.0.2.100/24","net1":"name=eth1,ip=192.0.2.101/24","net2":"name=eth2,ip=192.0.2.102/24"}"""
+
+        assertFailsWith<ProxmoxException.NoAvailableIp> { create() }
+        assertEquals(0, FakeProxmox.creates.size)
     }
 
     companion object {
