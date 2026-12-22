@@ -1,9 +1,15 @@
 package app.xquare.xquareinfra.infrastructure.proxmox
 
+import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxCreateContainerRequest
+import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxNode
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxResponse
+import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxTaskStatus
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxVersion
 import org.springframework.cloud.openfeign.FeignClient
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 
 @FeignClient(
@@ -16,4 +22,28 @@ interface ProxmoxClient {
     fun getVersion(
         @RequestHeader("Authorization") authorization: String,
     ): ProxmoxResponse<ProxmoxVersion>
+
+    @GetMapping("/api2/json/cluster/resources?type=node")
+    fun getNodes(
+        @RequestHeader("Authorization") authorization: String,
+    ): ProxmoxResponse<List<ProxmoxNode>>
+
+    @GetMapping("/api2/json/cluster/nextid")
+    fun getNextVmid(
+        @RequestHeader("Authorization") authorization: String,
+    ): ProxmoxResponse<Int>
+
+    @PostMapping("/api2/json/nodes/{node}/lxc")
+    fun createContainer(
+        @RequestHeader("Authorization") authorization: String,
+        @PathVariable node: String,
+        @RequestBody request: ProxmoxCreateContainerRequest,
+    ): ProxmoxResponse<String>
+
+    @GetMapping("/api2/json/nodes/{node}/tasks/{upid}/status")
+    fun getTaskStatus(
+        @RequestHeader("Authorization") authorization: String,
+        @PathVariable node: String,
+        @PathVariable upid: String,
+    ): ProxmoxResponse<ProxmoxTaskStatus>
 }
