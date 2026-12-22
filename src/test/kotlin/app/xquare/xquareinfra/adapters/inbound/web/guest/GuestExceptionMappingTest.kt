@@ -13,6 +13,7 @@ class GuestExceptionMappingTest {
             mapOf(
                 GuestException.GuestNotFound to (404 to "GUEST_NOT_FOUND"),
                 GuestException.InvalidMountPath to (400 to "GUEST_INVALID_MOUNT_PATH"),
+                GuestException.DiskQuotaExceeded to (409 to "GUEST_DISK_QUOTA_EXCEEDED"),
                 GuestException.GuestRunning to (409 to "GUEST_RUNNING"),
                 GuestException.ProxmoxRejected to (409 to "GUEST_PROXMOX_REJECTED"),
                 GuestException.ProxmoxUnavailable to (503 to "GUEST_PROXMOX_UNAVAILABLE"),

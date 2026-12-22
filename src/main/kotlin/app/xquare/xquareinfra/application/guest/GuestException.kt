@@ -21,6 +21,8 @@ sealed class GuestException : UseCaseException() {
 
     data object InsufficientStorage : GuestException()
 
+    data object DiskQuotaExceeded : GuestException()
+
     data object DiskNotFound : GuestException()
 
     data object DiskNotDeletable : GuestException()

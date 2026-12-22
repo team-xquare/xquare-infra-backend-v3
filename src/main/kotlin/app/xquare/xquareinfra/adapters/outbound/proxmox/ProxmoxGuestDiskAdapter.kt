@@ -26,16 +26,20 @@ class ProxmoxGuestDiskAdapter(
         val plannedSlots = plannedDisks.map { it.slot }.toSet()
         val root = currentDisks.find { it.slot == guest.kind.rootSlot } ?: throw GuestException.UnsupportedGuest
         if (!root.isOwnedBy(guest.vmid)) throw GuestException.UnsupportedGuest
+        val owned = (currentDisks + plannedDisks.filter { it.slot !in currentSlots }).filter { it.isOwnedBy(guest.vmid) }
+        val storages = owned.map { it.storage }.toSet()
+        val stored = storages.flatMap { storedVolumes(guest, node, it) }.toMap()
         return GuestDiskState(
             node = node,
             digest = current["digest"] ?: throw GuestException.ProxmoxUnavailable,
             rootStorage = root.storage,
             disks =
-                (currentDisks + plannedDisks.filter { it.slot !in currentSlots })
-                    .filter { it.isOwnedBy(guest.vmid) }
-                    .map { it.toGuestDisk(guest.kind, pending = it.slot !in currentSlots || it.slot !in plannedSlots) },
+                owned.map {
+                    it.toGuestDisk(guest.kind, stored[it.volume], pending = it.slot !in currentSlots || it.slot !in plannedSlots)
+                },
             occupiedSlots = currentSlots + plannedSlots,
             bootSlots = setOf(guest.kind.rootSlot) + bootSlots(current) + bootSlots(planned),
+            mountPaths = (currentDisks + plannedDisks).mapNotNull { it.options["mp"]?.trimEnd('/') }.toSet(),
         )
     }
 
@@ -76,15 +80,12 @@ class ProxmoxGuestDiskAdapter(
         state: GuestDiskState,
         slot: String,
     ) {
-        if (guest.kind == GuestKind.QEMU) {
-            update(guest, state.node, state.digest, "delete" to slot, "force" to "1")
-            return
-        }
         if (slot.startsWith(GuestDisk.DETACHED_PREFIX)) {
             update(guest, state.node, state.digest, "delete" to slot)
             return
         }
-        // LXC는 force 삭제가 없다. 먼저 떼어 unusedN으로 만들고, 같은 볼륨인지 확인한 뒤 그 항목을 지운다.
+        // 먼저 떼어 unusedN으로 만들고, 같은 볼륨인지 확인한 뒤 그 항목을 지운다. LXC는 force 삭제가 없고,
+        // QEMU의 force 삭제는 볼륨 제거가 실패하면 예약이 남아 다음 변경이나 시작 때 지워진다.
         val before = config(guest, state.node, "current" to "1")
         val volume = ConfigDisk.parseAll(before).find { it.slot == slot }?.volume
         if (volume == null || before["digest"] != state.digest) throw GuestException.ProxmoxRejected
@@ -94,13 +95,23 @@ class ProxmoxGuestDiskAdapter(
             val detached =
                 ConfigDisk.parseAll(after).singleOrNull { it.slot.startsWith(GuestDisk.DETACHED_PREFIX) && it.volume == volume }
             val digest = after["digest"]
-            if (detached == null || digest == null) throw GuestException.OutcomeUnknown
+            // 확인한 뒤 게스트가 켜졌으면 쓰고 있던 디스크일 수 있으므로 볼륨은 남긴다.
+            if (detached == null || digest == null || isRunning(guest, state)) throw GuestException.OutcomeUnknown
             update(guest, state.node, digest, "delete" to detached.slot)
         } catch (_: GuestException) {
             // 이미 떼어 냈으므로 뒤 단계가 거절돼도 "바뀐 것 없음"이 아니다. 남은 볼륨은 unusedN으로 조회된다.
             throw GuestException.OutcomeUnknown
         }
     }
+
+    private fun storedVolumes(
+        guest: Guest,
+        node: String,
+        storage: String,
+    ): List<Pair<String, StoredVolume>> =
+        api
+            .rows("nodes/$node/storage/$storage/content", "vmid" to guest.vmid.toString())
+            .mapNotNull { row -> row.text("volid")?.let { it to StoredVolume(row.number("ctime"), row.number("size")) } }
 
     private fun update(
         guest: Guest,

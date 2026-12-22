@@ -19,6 +19,7 @@ object GuestExceptionMapper {
                 is GuestException.MountPathInUse -> HttpStatus.CONFLICT to GuestErrorCode.MOUNT_PATH_IN_USE
                 is GuestException.NoFreeDiskSlot -> HttpStatus.CONFLICT to GuestErrorCode.NO_FREE_DISK_SLOT
                 is GuestException.InsufficientStorage -> HttpStatus.CONFLICT to GuestErrorCode.INSUFFICIENT_STORAGE
+                is GuestException.DiskQuotaExceeded -> HttpStatus.CONFLICT to GuestErrorCode.DISK_QUOTA_EXCEEDED
                 is GuestException.DiskNotDeletable -> HttpStatus.CONFLICT to GuestErrorCode.DISK_NOT_DELETABLE
                 is GuestException.DiskChangePending -> HttpStatus.CONFLICT to GuestErrorCode.DISK_CHANGE_PENDING
                 is GuestException.ProxmoxRejected -> HttpStatus.CONFLICT to GuestErrorCode.PROXMOX_REJECTED
