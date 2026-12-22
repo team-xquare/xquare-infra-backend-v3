@@ -1,6 +1,5 @@
 package app.xquare.xquareinfra.application.guest
 
-import app.xquare.xquareinfra.application.global.exception.CommonException
 import app.xquare.xquareinfra.application.guest.ports.inbound.AddGuestDiskCommand
 import app.xquare.xquareinfra.application.guest.ports.inbound.AddGuestDiskResult
 import app.xquare.xquareinfra.application.guest.ports.inbound.AddGuestDiskUseCase
@@ -12,28 +11,26 @@ import app.xquare.xquareinfra.application.guest.ports.inbound.ListGuestDisksResu
 import app.xquare.xquareinfra.application.guest.ports.inbound.ListGuestDisksUseCase
 import app.xquare.xquareinfra.application.guest.ports.outbound.GuestDiskPort
 import app.xquare.xquareinfra.application.guest.ports.outbound.GuestDiskState
-import app.xquare.xquareinfra.application.guest.ports.outbound.GuestPersistenceForGuestPort
 import app.xquare.xquareinfra.domain.guest.Guest
 import app.xquare.xquareinfra.domain.guest.GuestKind
-import app.xquare.xquareinfra.domain.user.User
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
 
-// @Lazy: GuestPersistenceForGuestPort 구현은 컨테이너 생성(#67)에서 들어온다. 그 전에도 앱이 뜨게 한다.
+// @Lazy: GuestAccess와 같은 이유
 @Lazy
 @Service
 class GuestDiskService(
-    private val guestPersistencePort: GuestPersistenceForGuestPort,
+    private val guestAccess: GuestAccess,
     private val guestDiskPort: GuestDiskPort,
     private val properties: GuestDiskProperties,
 ) : ListGuestDisksUseCase,
     AddGuestDiskUseCase,
     DeleteGuestDiskUseCase {
     override fun listDisks(query: ListGuestDisksQuery): ListGuestDisksResult =
-        ListGuestDisksResult(read(findGuest(query.user, query.vmid)).disks)
+        ListGuestDisksResult(read(guestAccess.findReady(query.user, query.vmid)).disks)
 
     override fun addDisk(command: AddGuestDiskCommand): AddGuestDiskResult {
-        val guest = findGuest(command.user, command.vmid)
+        val guest = guestAccess.findReady(command.user, command.vmid)
         if (command.sizeGib !in 1..properties.maxGib) throw GuestException.InvalidDiskSize
         if (!isMountPathAllowed(guest.kind, command.mountPath)) throw GuestException.InvalidMountPath
 
@@ -53,7 +50,7 @@ class GuestDiskService(
     }
 
     override fun deleteDisk(command: DeleteGuestDiskCommand): DeleteGuestDiskResult {
-        val guest = findGuest(command.user, command.vmid)
+        val guest = guestAccess.findReady(command.user, command.vmid)
         val state = read(guest)
         val disk = state.disks.find { it.id == command.diskId } ?: throw GuestException.DiskNotFound
         if (disk.slot in state.bootSlots || (disk.slot !in guest.kind.dataSlots && !disk.detached)) {
@@ -67,15 +64,6 @@ class GuestDiskService(
         guestDiskPort.delete(guest, state, disk.slot)
         if (readAfterChange(guest).disks.any { it.slot == disk.slot || it.id == disk.id }) throw GuestException.OutcomeUnknown
         return DeleteGuestDiskResult
-    }
-
-    private fun findGuest(
-        user: User,
-        vmid: Int,
-    ): Guest {
-        val guest = guestPersistencePort.findByVmid(vmid) ?: throw GuestException.GuestNotFound
-        if (!guest.team.isMember(user)) throw CommonException.NotTeamMember
-        return guest
     }
 
     /** 떼어 내기만 한 디스크도 자리를 차지하므로 포함한다. 크기를 모르면 한 개의 최대 크기로 센다. */

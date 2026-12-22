@@ -317,7 +317,7 @@ class ProxmoxGuestDiskAdapterContractTest {
         private val api = ProxmoxGuestApi(OkHttpClient(), server.properties, ObjectMapper())
         private val service =
             GuestDiskService(
-                FakeGuestPersistencePort(GuestFixtures.guest(kind)),
+                GuestFixtures.access(FakeGuestPersistencePort(GuestFixtures.guest(kind))),
                 ProxmoxGuestDiskAdapter(api),
                 GuestDiskProperties(maxGib = 100),
             )

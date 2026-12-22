@@ -11,6 +11,9 @@ sealed class GuestException : UseCaseException() {
 
     data object GuestHasSnapshots : GuestException()
 
+    /** 팀이 가질 수 있는 게스트 수를 다 썼다. */
+    data object GuestQuotaExceeded : GuestException()
+
     data object InvalidDiskSize : GuestException()
 
     data object InvalidMountPath : GuestException()
@@ -28,6 +31,24 @@ sealed class GuestException : UseCaseException() {
     data object DiskNotDeletable : GuestException()
 
     data object DiskChangePending : GuestException()
+
+    data object BackupNotConfigured : GuestException()
+
+    data object BackupNotFound : GuestException()
+
+    data object BackupInProgress : GuestException()
+
+    data object UnsupportedBackup : GuestException()
+
+    data object NoFreeVmid : GuestException()
+
+    /** 복원이 끝나지 않았다. 팀마다 한 번에 하나만 복원한다. */
+    data object RestoreInProgress : GuestException()
+
+    /** 복원이 시작됐는지, 또는 이 VMID의 게스트가 누구 것인지 알 수 없다. 운영자가 확인할 때까지 막는다. */
+    data object RestoreUnconfirmed : GuestException()
+
+    data object TaskNotFound : GuestException()
 
     /** 조회에 실패했다. 아무것도 바꾸지 않았다. */
     data object ProxmoxUnavailable : GuestException()
