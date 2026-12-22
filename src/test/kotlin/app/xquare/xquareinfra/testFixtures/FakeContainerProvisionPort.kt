@@ -23,6 +23,8 @@ class FakeContainerProvisionPort : ContainerProvisionPort {
         return 100
     }
 
+    override fun getContainerIp(vmid: Int): String? = "10.0.0.2"
+
     override fun updateContainerSpec(
         vmid: Int,
         cpu: ContainerCpu?,

@@ -163,6 +163,16 @@ class ProxmoxContainerAdapterTest {
         assertEquals(emptyList(), FakeProxmox.updates)
     }
 
+    @Test
+    fun `eth0 의 IPv4 주소를 돌려준다`() {
+        FakeProxmox.interfaces =
+            """[{"name":"lo","ip-addresses":[{"ip-address":"127.0.0.1","ip-address-type":"inet"}]},
+            {"name":"eth0","ip-addresses":[{"ip-address":"fe80::1","ip-address-type":"inet6"},
+            {"ip-address":"10.0.0.5","ip-address-type":"inet"}]}]"""
+
+        assertEquals("10.0.0.5", adapter.getContainerIp(100))
+    }
+
     companion object {
         @JvmStatic
         @DynamicPropertySource
