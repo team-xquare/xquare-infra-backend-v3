@@ -97,6 +97,16 @@ proxmox:
   token-id: ${PROXMOX_TOKEN_ID}
   token-secret: ${PROXMOX_TOKEN_SECRET}
   ca-cert: ${PROXMOX_CA_CERT:}
+  template-storage: ${PROXMOX_TEMPLATE_STORAGE:local}
+  disk-storage: ${PROXMOX_DISK_STORAGE:local-lvm}
+  bridge: ${PROXMOX_BRIDGE:vmbr0}
+
+nginx-proxy-manager:
+  url: ${NGINX_PROXY_MANAGER_URL:}
+  identity: ${NGINX_PROXY_MANAGER_IDENTITY}
+  secret: ${NGINX_PROXY_MANAGER_SECRET}
+  base-domain: ${NGINX_PROXY_MANAGER_BASE_DOMAIN}
+  certificate-id: ${NGINX_PROXY_MANAGER_CERTIFICATE_ID:0}
 
 swagger:
   user: ${SWAGGER_USER}

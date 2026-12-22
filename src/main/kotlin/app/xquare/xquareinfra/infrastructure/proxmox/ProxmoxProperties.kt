@@ -8,4 +8,9 @@ data class ProxmoxProperties(
     val tokenId: String,
     val tokenSecret: String,
     val caCert: String = "",
+    val templateStorage: String,
+    val diskStorage: String,
+    val bridge: String,
+    val taskPollIntervalMillis: Long = 1_000,
+    val taskTimeoutMillis: Long = 60_000,
 )
