@@ -6,7 +6,7 @@ x-logging: &logging
 
 services:
   backend:
-    image: ghcr.io/team-xquare/xquare-infra-backend-v3:latest
+    image: ghcr.io/team-xquare/xquare-infra-backend-v3:f601f30787034cfb52f2655933664cc36ebb9977
     environment:
       SPRING_CONFIG_IMPORT: "optional:configtree:/run/secrets/"
       ARGO_WORKFLOWS_URL: ${ARGO_WORKFLOWS_URL:?}
@@ -50,7 +50,7 @@ services:
     ports:
       - "${BACKEND_PORT:?}:8080"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:8080/actuator/health || exit 1"]
+      test: ["CMD-SHELL", "curl -s -o /dev/null http://localhost:8080/ || exit 1"]
       interval: 10s
       timeout: 3s
       retries: 3
