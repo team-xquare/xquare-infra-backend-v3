@@ -10,6 +10,7 @@ import app.xquare.xquareinfra.application.guest.ports.outbound.GuestDiskState
 import app.xquare.xquareinfra.domain.guest.Guest
 import app.xquare.xquareinfra.domain.guest.GuestDisk
 import app.xquare.xquareinfra.domain.guest.GuestKind
+import app.xquare.xquareinfra.domain.guest.GuestRestore
 import app.xquare.xquareinfra.testFixtures.FakeGuestPersistencePort
 import app.xquare.xquareinfra.testFixtures.GuestFixtures
 import app.xquare.xquareinfra.testFixtures.GuestFixtures.GIB
@@ -151,6 +152,19 @@ class GuestDiskServiceTest {
     }
 
     @Test
+    fun `복원을 확인하지 못한 게스트의 디스크는 읽지도 바꾸지도 않는다`() {
+        val port = FakeDiskPort(GuestKind.LXC, "rootfs", "mp0")
+        val service = service(port, GuestKind.LXC, GuestRestore(taskId = null))
+        val member = GuestFixtures.member
+
+        assertThrows<GuestException.RestoreUnconfirmed> { service.listDisks(ListGuestDisksQuery(member, VMID)) }
+        assertThrows<GuestException.RestoreUnconfirmed> { service.addDisk(AddGuestDiskCommand(member, VMID, 1, "/data")) }
+        assertThrows<GuestException.RestoreUnconfirmed> { service.deleteDisk(DeleteGuestDiskCommand(member, VMID, "id-mp0")) }
+        assertEquals(0, port.reads)
+        assertEquals(emptyList(), port.changes)
+    }
+
+    @Test
     fun `기록은 있지만 Proxmox에 게스트가 없으면 찾을 수 없다고 답한다`() {
         val port = FakeDiskPort(GuestKind.LXC, "rootfs").apply { missing = true }
 
@@ -212,7 +226,12 @@ class GuestDiskServiceTest {
     private fun service(
         port: GuestDiskPort,
         kind: GuestKind,
-    ) = GuestDiskService(FakeGuestPersistencePort(GuestFixtures.guest(kind)), port, GuestDiskProperties(maxGib = 100, maxTotalGib = 200))
+        restore: GuestRestore? = null,
+    ) = GuestDiskService(
+        GuestFixtures.access(FakeGuestPersistencePort(GuestFixtures.guest(kind).copy(restore = restore))),
+        port,
+        GuestDiskProperties(maxGib = 100, maxTotalGib = 200),
+    )
 
     private fun add(
         port: GuestDiskPort,

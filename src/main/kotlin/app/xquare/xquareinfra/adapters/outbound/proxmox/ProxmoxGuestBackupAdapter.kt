@@ -39,9 +39,11 @@ class ProxmoxGuestBackupAdapter(
         guest: Guest,
         node: String,
     ): Boolean =
-        api
-            .rows("nodes/$node/tasks", "source" to "active", "typefilter" to BACKUP_TASK, "vmid" to guest.vmid.toString())
-            .isNotEmpty()
+        // 다른 사용자의 작업이나 여러 게스트를 묶은 예약 백업은 작업 목록에 안 나온다. 그때도 게스트에는 잠금이 걸린다.
+        api.get("nodes/$node/${guest.kind.path}/${guest.vmid}/status/current").text("lock") == BACKUP_LOCK ||
+            api
+                .rows("nodes/$node/tasks", "source" to "active", "typefilter" to BACKUP_TASK, "vmid" to guest.vmid.toString())
+                .isNotEmpty()
 
     // remove를 보내지 않으므로 오래된 백업은 스토리지의 prune-backups 설정대로 정리된다.
     override fun create(
@@ -135,6 +137,9 @@ class ProxmoxGuestBackupAdapter(
         taskId: String,
     ): GuestTaskState? {
         val task = TaskId.parse(taskId)?.takeIf { it.vmid == guest.vmid && it.type in guestTasks } ?: return null
+        // 우리가 시작해 기록해 둔 복원은 시계가 어긋나도 이 게스트의 작업이다.
+        val recorded = guest.restore?.taskId == taskId
+        if (!recorded && task.startedAt < guest.createdAt.epochSecond - CLOCK_TOLERANCE_SECONDS) return null
         val status = api.getUnlessInvalid("nodes/${task.node}/tasks/$taskId/status") ?: return null
         val exit = status.text("exitstatus")
         return when {
@@ -177,6 +182,7 @@ class ProxmoxGuestBackupAdapter(
     /** `UPID:노드:pid:pstart:시작시각:종류:VMID:사용자:` */
     private data class TaskId(
         val node: String,
+        val startedAt: Long,
         val type: String,
         val vmid: Int,
         val user: String,
@@ -185,17 +191,21 @@ class ProxmoxGuestBackupAdapter(
             // URL 경로에 그대로 넣으므로 사용자 부분도 구분자가 될 수 없는 문자만 받는다.
             private val pattern =
                 Regex(
-                    "UPID:([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?):[0-9A-Fa-f]{8}:[0-9A-Fa-f]{8,9}:[0-9A-Fa-f]{8}:" +
+                    "UPID:([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?):[0-9A-Fa-f]{8}:[0-9A-Fa-f]{8,9}:([0-9A-Fa-f]{8}):" +
                         "([a-z]+):([1-9][0-9]{2,8}):([A-Za-z0-9@!._+-]+):",
                 )
 
             fun parse(text: String): TaskId? =
-                pattern.matchEntire(text)?.destructured?.let { (node, type, vmid, user) -> TaskId(node, type, vmid.toInt(), user) }
+                pattern.matchEntire(text)?.destructured?.let { (node, start, type, vmid, user) ->
+                    TaskId(node, start.toLong(16), type, vmid.toInt(), user)
+                }
         }
     }
 
     private companion object {
         const val BACKUP_TASK = "vzdump"
+        const val BACKUP_LOCK = "backup"
+        const val CLOCK_TOLERANCE_SECONDS = 5
         const val MAX_VMID_PROBES = 50
         val guestTasks = setOf(BACKUP_TASK) + GuestKind.entries.map { it.restoreTask }
 

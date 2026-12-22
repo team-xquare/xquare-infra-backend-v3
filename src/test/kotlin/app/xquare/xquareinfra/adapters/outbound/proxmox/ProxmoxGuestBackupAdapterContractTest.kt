@@ -1,6 +1,7 @@
 package app.xquare.xquareinfra.adapters.outbound.proxmox
 
 import app.xquare.xquareinfra.application.global.exception.CommonException
+import app.xquare.xquareinfra.application.guest.GuestAccess
 import app.xquare.xquareinfra.application.guest.GuestBackupProperties
 import app.xquare.xquareinfra.application.guest.GuestBackupService
 import app.xquare.xquareinfra.application.guest.GuestException
@@ -10,6 +11,7 @@ import app.xquare.xquareinfra.application.guest.ports.inbound.ListGuestBackupsQu
 import app.xquare.xquareinfra.application.guest.ports.inbound.RestoreGuestBackupCommand
 import app.xquare.xquareinfra.domain.guest.GuestBackup
 import app.xquare.xquareinfra.domain.guest.GuestKind
+import app.xquare.xquareinfra.domain.guest.GuestRestore
 import app.xquare.xquareinfra.domain.guest.GuestTaskState
 import app.xquare.xquareinfra.domain.user.User
 import app.xquare.xquareinfra.testFixtures.FakeGuestPersistencePort
@@ -25,6 +27,7 @@ import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** 서비스와 어댑터를 실제 HTTPS로 모의 서버에 연결한다. 모의 동작은 docs/guest-backups.md에 적은 Proxmox 소스를 따른다. */
@@ -46,6 +49,33 @@ class ProxmoxGuestBackupAdapterContractTest {
             f.activeBackups += upid("vzdump", VMID)
             assertThrows<GuestException.BackupInProgress> { f.backup() }
             assertEquals(emptyList(), f.server.writes)
+        }
+        // 예약 백업이나 다른 사용자의 백업은 작업 목록에 없고 게스트 잠금으로만 보인다.
+        Fixture().use { f ->
+            f.lock = "backup"
+            assertThrows<GuestException.BackupInProgress> { f.backup() }
+            assertEquals(emptyList(), f.server.writes)
+            f.lock = "snapshot"
+            f.backup()
+            assertEquals(1, f.server.writes.size)
+        }
+    }
+
+    @Test
+    fun `백업을 시작하는 동안 온 두 번째 요청은 거절하고 끝나면 다시 받는다`() {
+        Fixture().use { f ->
+            var second: Throwable? = null
+            f.server.on("GET", "nodes/n2/tasks") {
+                second = runCatching { f.backup() }.exceptionOrNull()
+                Reply(emptyList<Any>())
+            }
+            f.backup()
+            assertEquals<Any?>(GuestException.BackupInProgress, second)
+            assertEquals(1, f.server.writes.size)
+
+            f.server.get("nodes/n2/tasks") { emptyList<Any>() }
+            f.backup()
+            assertEquals(2, f.server.writes.size)
         }
     }
 
@@ -120,6 +150,7 @@ class ProxmoxGuestBackupAdapterContractTest {
             assertEquals(GuestFixtures.team, restored.team)
             assertEquals(GuestKind.LXC, restored.kind)
             assertFalse(restored.createdAt < before)
+            assertEquals(GuestRestore(result.taskId), restored.restore)
             assertEquals(GuestFixtures.guest(GuestKind.LXC), f.guests.findByVmid(VMID))
         }
     }
@@ -194,17 +225,24 @@ class ProxmoxGuestBackupAdapterContractTest {
     }
 
     @Test
-    fun `복원이 거절되거나 시작을 확인하지 못하면 새 VMID 기록을 남기지 않는다`() {
-        for ((reply, expected) in listOf(
-            Reply(null, 500) to GuestException.ProxmoxRejected,
-            Reply(null, 596) to GuestException.OutcomeUnknown,
-            Reply(null, drop = true) to GuestException.OutcomeUnknown,
-        )) {
+    fun `복원이 거절되면 기록을 지우고 시작을 확인하지 못하면 막아 둔 채 남긴다`() {
+        Fixture().use { f ->
+            f.addBackup("b1")
+            f.server.on("POST", "nodes/n2/lxc") { Reply(null, 500) }
+            assertThrows<GuestException.ProxmoxRejected> { f.restore("vault:b1") }
+            assertEquals(listOf(VMID), f.guests.saved.map { it.vmid })
+        }
+        for (reply in listOf(Reply(null, 596), Reply(null, drop = true))) {
             Fixture().use { f ->
                 f.addBackup("b1")
                 f.server.on("POST", "nodes/n2/lxc") { reply }
-                assertEquals(expected, assertThrows<GuestException> { f.restore("vault:b1") })
-                assertEquals(listOf(VMID), f.guests.saved.map { it.vmid })
+                assertThrows<GuestException.OutcomeUnknown> { f.restore("vault:b1") }
+
+                assertEquals(GuestRestore(taskId = null), f.guests.findByVmid(120)?.restore)
+                f.otherGuests += 120
+                assertThrows<GuestException.RestoreUnconfirmed> { f.list(vmid = 120) }
+                // 먼저 보낸 복원이 진행 중일 수 있으므로 같은 팀의 새 복원도 막는다.
+                assertThrows<GuestException.RestoreUnconfirmed> { f.restore("vault:b1") }
                 assertEquals(1, f.server.writes.size)
             }
         }
@@ -220,7 +258,7 @@ class ProxmoxGuestBackupAdapterContractTest {
                 Reply(null, drop = true)
             }
             assertEquals(upid("vzrestore", 120), f.restore("vault:b1").taskId)
-            assertEquals(listOf(VMID, 120), f.guests.saved.map { it.vmid })
+            assertEquals(GuestRestore(upid("vzrestore", 120)), f.guests.findByVmid(120)?.restore)
         }
         Fixture().use { f ->
             f.addBackup("b1")
@@ -229,7 +267,105 @@ class ProxmoxGuestBackupAdapterContractTest {
                 Reply(null, drop = true)
             }
             assertThrows<GuestException.OutcomeUnknown> { f.restore("vault:b1") }
+            assertEquals(GuestRestore(taskId = null), f.guests.findByVmid(120)?.restore)
+        }
+    }
+
+    @Test
+    fun `복원이 성공으로 끝난 뒤에만 새 게스트를 쓸 수 있다`() {
+        Fixture().use { f ->
+            f.addBackup("b1")
+            val task = f.restore("vault:b1").taskId
+            f.otherGuests += 120
+
+            f.finish(task, null)
+            assertEquals(GuestTaskState.RUNNING, f.task(task, vmid = 120))
+            assertThrows<GuestException.RestoreInProgress> { f.list(vmid = 120) }
+            assertThrows<GuestException.TaskNotFound> { f.task(upid("vzdump", 120), vmid = 120) }
+
+            f.finish(task, "OK")
+            assertEquals(emptyList(), f.list(vmid = 120))
+            assertNull(f.guests.findByVmid(120)!!.restore)
+        }
+    }
+
+    @Test
+    fun `복원이 실패하고 게스트도 없으면 기록을 지운다`() {
+        Fixture().use { f ->
+            f.addBackup("b1")
+            val task = f.restore("vault:b1").taskId
+            f.finish(task, "unable to restore")
+
+            assertEquals(GuestTaskState.FAILED, f.task(task, vmid = 120))
             assertEquals(listOf(VMID), f.guests.saved.map { it.vmid })
+            assertThrows<GuestException.GuestNotFound> { f.list(vmid = 120) }
+        }
+    }
+
+    @Test
+    fun `복원이 도중에 실패하면 같은 VMID에 생긴 다른 게스트를 팀에 열지 않는다`() {
+        Fixture().use { f ->
+            f.addBackup("b1")
+            val task = f.restore("vault:b1").taskId
+            f.finish(task, "unable to restore")
+            f.otherGuests += 120
+
+            assertThrows<GuestException.RestoreUnconfirmed> { f.list(vmid = 120) }
+            assertThrows<GuestException.RestoreUnconfirmed> { f.backup(vmid = 120) }
+            assertThrows<GuestException.RestoreUnconfirmed> { f.task(task, vmid = 120) }
+            assertEquals(GuestRestore(task), f.guests.findByVmid(120)?.restore)
+            assertEquals(1, f.server.writes.size)
+        }
+    }
+
+    @Test
+    fun `팀마다 한 번에 하나만 복원하고 끝나면 다시 받는다`() {
+        Fixture().use { f ->
+            f.addBackup("b1")
+            val task = f.restore("vault:b1").taskId
+            f.finish(task, null)
+            assertThrows<GuestException.RestoreInProgress> { f.restore("vault:b1") }
+            assertEquals(listOf(VMID, 120), f.guests.saved.map { it.vmid })
+            assertEquals(1, f.server.writes.size)
+
+            f.finish(task, "OK")
+            assertEquals(121, f.restore("vault:b1").vmid)
+        }
+        Fixture().use { f ->
+            f.addBackup("b1")
+            val otherTeam = GuestFixtures.team.copy(id = 11)
+            f.guests.saveNew(GuestFixtures.guest(GuestKind.LXC).copy(vmid = 130, team = otherTeam, restore = GuestRestore(null)))
+            assertEquals(120, f.restore("vault:b1").vmid)
+        }
+    }
+
+    @Test
+    fun `동시에 온 다른 복원이 먼저 기록을 잡았으면 물러난다`() {
+        Fixture().use { f ->
+            f.addBackup("b1")
+            val rival = GuestFixtures.guest(GuestKind.LXC).copy(id = 7, vmid = 121, restore = GuestRestore(null))
+            f.guests.afterSave = { f.guests.saved += rival }
+
+            assertThrows<GuestException.RestoreInProgress> { f.restore("vault:b1") }
+
+            assertEquals(listOf(VMID, 121), f.guests.saved.map { it.vmid })
+            assertEquals(emptyList(), f.server.writes)
+        }
+    }
+
+    @Test
+    fun `VMID가 재사용되기 전에 시작한 작업은 조회하지 않는다`() {
+        Fixture().use { f ->
+            val created = GuestFixtures.createdAt.epochSecond
+            for ((start, visible) in listOf(created - 6 to false, created - 5 to true, created to true)) {
+                val task = upid("vzdump", VMID, start = "%08X".format(start))
+                f.finish(task, "OK")
+                if (visible) {
+                    assertEquals(GuestTaskState.SUCCEEDED, f.task(task))
+                } else {
+                    assertThrows<GuestException.TaskNotFound> { f.task(task) }
+                }
+            }
         }
     }
 
@@ -301,7 +437,7 @@ class ProxmoxGuestBackupAdapterContractTest {
         fun upid(
             type: String,
             vmid: Int,
-            start: String = "6943A1B0",
+            start: String = "6B0E1000",
             user: String = "fixture",
         ) = "UPID:n2:0000ABCD:00112233:$start:$type:$vmid:$user:"
     }
@@ -316,22 +452,31 @@ class ProxmoxGuestBackupAdapterContractTest {
         val activeBackups = mutableListOf<String>()
         val restoreTasks = mutableListOf<String>()
         val usedVmids = mutableSetOf<Int>()
+        val otherGuests = mutableSetOf<Int>()
         var archiveConfig = "rootfs: local-lvm:vm-105-disk-0,size=8G\n"
         var available = 100 * GIB
+        var lock: String? = null
         private val api = ProxmoxGuestApi(OkHttpClient(), server.properties, ObjectMapper())
+        private val backupPort = ProxmoxGuestBackupAdapter(api, server.properties)
         private val service =
             GuestBackupService(
+                GuestAccess(guests, backupPort),
                 guests,
-                ProxmoxGuestBackupAdapter(api, server.properties),
+                backupPort,
                 ProxmoxGuestDiskAdapter(api),
                 GuestBackupProperties(backupStorage),
             )
 
         init {
             val restoreType = if (kind == GuestKind.LXC) "vzrestore" else "qmrestore"
-            server.get("cluster/resources") { listOf(mapOf("vmid" to VMID, "type" to kind.path, "node" to "n2")) }
+            server.get("cluster/resources") {
+                (otherGuests + VMID).map { mapOf("vmid" to it, "type" to kind.path, "node" to "n2") }
+            }
             server.get("nodes/n2/${kind.path}/$VMID/config") {
                 mapOf(kind.rootSlot to "local-lvm:vm-105-disk-0,size=8G", "digest" to "d")
+            }
+            for (vmid in listOf(VMID, 120)) {
+                server.get("nodes/n2/${kind.path}/$vmid/status/current") { mapOf("status" to "running", "lock" to lock) }
             }
             server.get("nodes/n2/storage") {
                 listOf(
@@ -360,9 +505,23 @@ class ProxmoxGuestBackupAdapterContractTest {
             backups += mapOf("volid" to "vault:$name", "vmid" to VMID, "ctime" to createdAt, "size" to 5)
         }
 
-        fun list(user: User = GuestFixtures.member) = service.listBackups(ListGuestBackupsQuery(user, VMID)).backups
+        fun list(
+            user: User = GuestFixtures.member,
+            vmid: Int = VMID,
+        ) = service.listBackups(ListGuestBackupsQuery(user, vmid)).backups
 
-        fun backup(user: User = GuestFixtures.member) = service.createBackup(CreateGuestBackupCommand(user, VMID)).taskId
+        /** 작업을 끝난 것으로 만든다. [exit]이 null이면 진행 중이다. */
+        fun finish(
+            task: String,
+            exit: String?,
+        ) = server.get("nodes/n2/tasks/$task/status") {
+            if (exit == null) mapOf("status" to "running") else mapOf("status" to "stopped", "exitstatus" to exit)
+        }
+
+        fun backup(
+            user: User = GuestFixtures.member,
+            vmid: Int = VMID,
+        ) = service.createBackup(CreateGuestBackupCommand(user, vmid)).taskId
 
         fun restore(
             backupId: String,
@@ -372,7 +531,8 @@ class ProxmoxGuestBackupAdapterContractTest {
         fun task(
             taskId: String,
             user: User = GuestFixtures.member,
-        ) = service.getTask(GetGuestTaskQuery(user, VMID, taskId)).state
+            vmid: Int = VMID,
+        ) = service.getTask(GetGuestTaskQuery(user, vmid, taskId)).state
 
         override fun close() = server.close()
     }

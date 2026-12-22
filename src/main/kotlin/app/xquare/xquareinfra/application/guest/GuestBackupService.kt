@@ -17,15 +17,19 @@ import app.xquare.xquareinfra.application.guest.ports.outbound.GuestDiskPort
 import app.xquare.xquareinfra.application.guest.ports.outbound.GuestPersistenceForGuestPort
 import app.xquare.xquareinfra.domain.guest.Guest
 import app.xquare.xquareinfra.domain.guest.GuestBackup
+import app.xquare.xquareinfra.domain.guest.GuestRestore
+import app.xquare.xquareinfra.domain.guest.GuestTaskState
 import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 
-// @Lazy: GuestDiskService와 같은 이유. @Transactional을 붙이지 않는다. 기록은 Proxmox를 부르기 전에 커밋돼야 한다.
+// @Lazy: GuestAccess와 같은 이유. @Transactional을 붙이지 않는다. 기록은 Proxmox를 부르기 전에 커밋돼야 한다.
 @Lazy
 @Service
 class GuestBackupService(
+    private val guestAccess: GuestAccess,
     private val guestPersistencePort: GuestPersistenceForGuestPort,
     private val guestBackupPort: GuestBackupPort,
     private val guestDiskPort: GuestDiskPort,
@@ -35,24 +39,35 @@ class GuestBackupService(
     RestoreGuestBackupUseCase,
     GetGuestTaskUseCase {
     private val log = LoggerFactory.getLogger(javaClass)
+    private val startingBackups = ConcurrentHashMap.newKeySet<Int>()
 
     override fun listBackups(query: ListGuestBackupsQuery): ListGuestBackupsResult {
-        val guest = guestPersistencePort.findAuthorized(query.user, query.vmid)
+        val guest = guestAccess.findReady(query.user, query.vmid)
         val storage = backupStorage()
         return ListGuestBackupsResult(ownBackups(guest, locate(guest), storage))
     }
 
     override fun createBackup(command: CreateGuestBackupCommand): CreateGuestBackupResult {
-        val guest = guestPersistencePort.findAuthorized(command.user, command.vmid)
+        val guest = guestAccess.findReady(command.user, command.vmid)
         val storage = backupStorage()
-        val node = locate(guest)
-        if (guestBackupPort.isBackupRunning(guest, node)) throw GuestException.BackupInProgress
-        return CreateGuestBackupResult(guestBackupPort.create(guest, node, storage))
+        // 동시에 온 요청이 둘 다 "진행 중 아님"을 보고 시작하지 않게 한다. 서버를 여러 대로 늘리면 공유 잠금이 필요하다.
+        if (!startingBackups.add(guest.vmid)) throw GuestException.BackupInProgress
+        try {
+            val node = locate(guest)
+            if (guestBackupPort.isBackupRunning(guest, node)) throw GuestException.BackupInProgress
+            return CreateGuestBackupResult(guestBackupPort.create(guest, node, storage))
+        } finally {
+            startingBackups.remove(guest.vmid)
+        }
     }
 
     override fun restoreBackup(command: RestoreGuestBackupCommand): RestoreGuestBackupResult {
-        val source = guestPersistencePort.findAuthorized(command.user, command.vmid)
+        val source = guestAccess.findReady(command.user, command.vmid)
         val storage = backupStorage()
+        val teamId = source.team.id ?: throw GuestException.GuestNotFound
+        if (guestPersistencePort.findRestoringByTeam(teamId).any { guestAccess.settleRestore(it) == GuestTaskState.RUNNING }) {
+            throw GuestException.RestoreInProgress
+        }
         val state = guestDiskPort.read(source) ?: throw GuestException.GuestNotFound
         val backup =
             ownBackups(source, state.node, storage).find { it.id == command.backupId }
@@ -62,23 +77,37 @@ class GuestBackupService(
         if (required > available) throw GuestException.InsufficientStorage
 
         val target = reserveVmid(source)
+        // 여유 공간 검사는 예약이 아니다. 동시에 온 요청은 기록을 잡은 뒤 서로를 보고 물러난다.
+        if (guestPersistencePort.findRestoringByTeam(teamId).any { it.id != target.id }) {
+            guestPersistencePort.delete(target)
+            throw GuestException.RestoreInProgress
+        }
         val taskId =
             try {
                 guestBackupPort.restore(target, state.node, backup, state.rootStorage)
             } catch (e: GuestException) {
-                // 시작을 확인하지 못한 VMID는 나중에 다른 게스트가 받을 수 있으므로 팀 소유로 남기지 않는다.
-                guestPersistencePort.deleteByVmid(target.vmid)
                 if (e is GuestException.OutcomeUnknown) {
+                    // 복원이 진행 중일 수 있으므로 기록을 남긴다. 작업 ID가 없는 기록은 아무도 쓸 수 없다.
                     log.error("복원 시작 여부를 확인하지 못했습니다. VMID {}가 생겼는지 확인해야 합니다. 원본 VMID {}", target.vmid, source.vmid)
+                } else {
+                    guestPersistencePort.delete(target)
                 }
                 throw e
             }
+        guestPersistencePort.updateRestore(target, GuestRestore(taskId))
         return RestoreGuestBackupResult(target.vmid, taskId)
     }
 
     override fun getTask(query: GetGuestTaskQuery): GetGuestTaskResult {
-        val guest = guestPersistencePort.findAuthorized(query.user, query.vmid)
-        return GetGuestTaskResult(guestBackupPort.taskState(guest, query.taskId) ?: throw GuestException.TaskNotFound)
+        val guest = guestAccess.find(query.user, query.vmid)
+        val restore = guest.restore
+        val state =
+            when {
+                restore == null -> guestBackupPort.taskState(guest, query.taskId)
+                restore.taskId == query.taskId -> guestAccess.settleRestore(guest)
+                else -> null
+            }
+        return GetGuestTaskResult(state ?: throw GuestException.TaskNotFound)
     }
 
     private fun backupStorage(): String = properties.storage.ifBlank { throw GuestException.BackupNotConfigured }
@@ -100,8 +129,9 @@ class GuestBackupService(
         val taken = mutableSetOf<Int>()
         repeat(MAX_VMID_ATTEMPTS) {
             val vmid = guestBackupPort.nextFreeVmid(taken) ?: throw GuestException.NoFreeVmid
-            val target = Guest(vmid = vmid, kind = source.kind, team = source.team, createdAt = Instant.now())
-            if (guestPersistencePort.saveNew(target)) return target
+            val target =
+                Guest(vmid = vmid, kind = source.kind, team = source.team, createdAt = Instant.now(), restore = GuestRestore(taskId = null))
+            guestPersistencePort.saveNew(target)?.let { return it }
             taken += vmid
         }
         throw GuestException.NoFreeVmid

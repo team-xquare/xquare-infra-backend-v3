@@ -46,7 +46,7 @@ interface GuestBackupPort {
         storage: String,
     ): String
 
-    /** 이 게스트의 백업·복원 작업이 아니면 null이다. */
+    /** 이 게스트의 백업·복원 작업이 아니면 null이다. 기록보다 먼저 시작한 작업은 VMID가 재사용되기 전 게스트의 것이다. */
     fun taskState(
         guest: Guest,
         taskId: String,

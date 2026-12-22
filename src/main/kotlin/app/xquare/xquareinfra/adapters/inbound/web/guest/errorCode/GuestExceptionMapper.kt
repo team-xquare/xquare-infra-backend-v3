@@ -26,6 +26,8 @@ object GuestExceptionMapper {
                 is GuestException.DiskChangePending -> HttpStatus.CONFLICT to GuestErrorCode.DISK_CHANGE_PENDING
                 is GuestException.BackupInProgress -> HttpStatus.CONFLICT to GuestErrorCode.BACKUP_IN_PROGRESS
                 is GuestException.UnsupportedBackup -> HttpStatus.CONFLICT to GuestErrorCode.UNSUPPORTED_BACKUP
+                is GuestException.RestoreInProgress -> HttpStatus.CONFLICT to GuestErrorCode.RESTORE_IN_PROGRESS
+                is GuestException.RestoreUnconfirmed -> HttpStatus.CONFLICT to GuestErrorCode.RESTORE_UNCONFIRMED
                 is GuestException.NoFreeVmid -> HttpStatus.CONFLICT to GuestErrorCode.NO_FREE_VMID
                 is GuestException.BackupNotConfigured -> HttpStatus.SERVICE_UNAVAILABLE to GuestErrorCode.BACKUP_NOT_CONFIGURED
                 is GuestException.ProxmoxRejected -> HttpStatus.CONFLICT to GuestErrorCode.PROXMOX_REJECTED
