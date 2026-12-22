@@ -30,6 +30,8 @@ class FakeContainerProvisionPort : ContainerProvisionPort {
         swap: ContainerSwap?,
     ) = Unit
 
+    override fun addContainerIp(vmid: Int) = Unit
+
     override fun deleteContainer(vmid: Int) {
         failure?.let { throw it }
     }

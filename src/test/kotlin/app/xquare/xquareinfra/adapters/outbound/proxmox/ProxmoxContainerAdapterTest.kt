@@ -146,6 +146,23 @@ class ProxmoxContainerAdapterTest {
         assertEquals(listOf("""{"memory":2048}"""), FakeProxmox.updates)
     }
 
+    @Test
+    fun `IP 추가는 비어 있는 가장 작은 net 번호를 쓴다`() {
+        FakeProxmox.config = """{"net0":"name=eth0","net2":"name=eth2"}"""
+
+        adapter.addContainerIp(100)
+
+        assertEquals(listOf("""{"net1":"name=eth1,bridge=vmbr0,ip=dhcp"}"""), FakeProxmox.updates)
+    }
+
+    @Test
+    fun `net 번호가 모두 차 있으면 IP 를 추가하지 않는다`() {
+        FakeProxmox.config = (0 until 32).joinToString(",", "{", "}") { """"net$it":"name=eth$it"""" }
+
+        assertFailsWith<ProxmoxException.NetworkLimitExceeded> { adapter.addContainerIp(100) }
+        assertEquals(emptyList(), FakeProxmox.updates)
+    }
+
     companion object {
         @JvmStatic
         @DynamicPropertySource
