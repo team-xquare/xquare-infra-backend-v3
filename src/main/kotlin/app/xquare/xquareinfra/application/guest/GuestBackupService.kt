@@ -70,7 +70,7 @@ class GuestBackupService(
             throw GuestException.RestoreInProgress
         }
         // 실패한 복원의 기록은 위에서 지워졌으므로 그 뒤에 센다.
-        if (guestPersistencePort.countByTeam(teamId) >= guestProperties.maxPerTeam) throw GuestException.GuestQuotaExceeded
+        if (guestPersistencePort.countByTeam(teamId) >= guestProperties.maxPerTeamWithRestore) throw GuestException.GuestQuotaExceeded
         val state = guestDiskPort.read(source) ?: throw GuestException.GuestNotFound
         val backup =
             ownBackups(source, state.node, storage).find { it.id == command.backupId }
@@ -85,7 +85,7 @@ class GuestBackupService(
             guestPersistencePort.delete(target)
             throw GuestException.RestoreInProgress
         }
-        if (guestPersistencePort.countByTeam(teamId) > guestProperties.maxPerTeam) {
+        if (guestPersistencePort.countByTeam(teamId) > guestProperties.maxPerTeamWithRestore) {
             guestPersistencePort.delete(target)
             throw GuestException.GuestQuotaExceeded
         }

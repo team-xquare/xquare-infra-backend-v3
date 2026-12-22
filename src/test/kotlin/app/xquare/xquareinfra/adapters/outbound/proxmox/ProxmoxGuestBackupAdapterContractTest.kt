@@ -356,19 +356,20 @@ class ProxmoxGuestBackupAdapterContractTest {
     }
 
     @Test
-    fun `팀의 게스트가 세 개가 될 때까지만 복원한다`() {
+    fun `게스트 세 개를 다 쓴 팀도 네 개까지는 복원한다`() {
         Fixture().use { f ->
             f.addBackup("b1")
             val otherTeam = GuestFixtures.team.copy(id = 11)
             for (vmid in 130..133) f.guests.saveNew(GuestFixtures.guest(GuestKind.LXC).copy(vmid = vmid, team = otherTeam))
             f.guests.saveNew(GuestFixtures.guest(GuestKind.QEMU).copy(vmid = 106))
+            f.guests.saveNew(GuestFixtures.guest(GuestKind.LXC).copy(vmid = 107))
 
             val task = f.restore("vault:b1").taskId
             f.finish(task, "OK")
-            assertEquals(3, f.guests.countByTeam(10))
+            assertEquals(4, f.guests.countByTeam(10))
 
             assertThrows<GuestException.GuestQuotaExceeded> { f.restore("vault:b1") }
-            assertEquals(3, f.guests.countByTeam(10))
+            assertEquals(4, f.guests.countByTeam(10))
             assertEquals(1, f.server.writes.size)
         }
     }
@@ -377,11 +378,11 @@ class ProxmoxGuestBackupAdapterContractTest {
     fun `실패해서 지워진 복원은 게스트 수에 들어가지 않는다`() {
         Fixture().use { f ->
             f.addBackup("b1")
-            f.guests.saveNew(GuestFixtures.guest(GuestKind.LXC).copy(vmid = 106))
+            for (vmid in 106..107) f.guests.saveNew(GuestFixtures.guest(GuestKind.LXC).copy(vmid = vmid))
             f.finish(f.restore("vault:b1").taskId, "unable to restore")
 
             assertEquals(120, f.restore("vault:b1").vmid)
-            assertEquals(3, f.guests.countByTeam(10))
+            assertEquals(4, f.guests.countByTeam(10))
         }
     }
 
@@ -389,12 +390,12 @@ class ProxmoxGuestBackupAdapterContractTest {
     fun `복원 기록을 잡는 사이 팀의 게스트가 다 차면 물러난다`() {
         Fixture().use { f ->
             f.addBackup("b1")
-            f.guests.saveNew(GuestFixtures.guest(GuestKind.LXC).copy(vmid = 106))
-            f.guests.afterSave = { f.guests.saved += GuestFixtures.guest(GuestKind.LXC).copy(id = 7, vmid = 107) }
+            for (vmid in 106..107) f.guests.saveNew(GuestFixtures.guest(GuestKind.LXC).copy(vmid = vmid))
+            f.guests.afterSave = { f.guests.saved += GuestFixtures.guest(GuestKind.LXC).copy(id = 7, vmid = 108) }
 
             assertThrows<GuestException.GuestQuotaExceeded> { f.restore("vault:b1") }
 
-            assertEquals(listOf(VMID, 106, 107), f.guests.saved.map { it.vmid })
+            assertEquals(listOf(VMID, 106, 107, 108), f.guests.saved.map { it.vmid })
             assertEquals(emptyList(), f.server.writes)
         }
     }
