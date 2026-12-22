@@ -5,6 +5,7 @@ import app.xquare.xquareinfra.application.guest.GuestAccess
 import app.xquare.xquareinfra.application.guest.GuestBackupProperties
 import app.xquare.xquareinfra.application.guest.GuestBackupService
 import app.xquare.xquareinfra.application.guest.GuestException
+import app.xquare.xquareinfra.application.guest.GuestProperties
 import app.xquare.xquareinfra.application.guest.ports.inbound.CreateGuestBackupCommand
 import app.xquare.xquareinfra.application.guest.ports.inbound.GetGuestTaskQuery
 import app.xquare.xquareinfra.application.guest.ports.inbound.ListGuestBackupsQuery
@@ -210,8 +211,9 @@ class ProxmoxGuestBackupAdapterContractTest {
     fun `기록이나 Proxmox가 쓰는 VMID를 건너뛴다`() {
         Fixture().use { f ->
             f.addBackup("b1")
-            f.guests.saveNew(GuestFixtures.guest(GuestKind.LXC).copy(vmid = 120))
-            f.guests.saveNew(GuestFixtures.guest(GuestKind.LXC).copy(vmid = 122))
+            val otherTeam = GuestFixtures.team.copy(id = 11)
+            f.guests.saveNew(GuestFixtures.guest(GuestKind.LXC).copy(vmid = 120, team = otherTeam))
+            f.guests.saveNew(GuestFixtures.guest(GuestKind.LXC).copy(vmid = 122, team = otherTeam))
             f.usedVmids += 121
             assertEquals(123, f.restore("vault:b1").vmid)
         }
@@ -354,6 +356,50 @@ class ProxmoxGuestBackupAdapterContractTest {
     }
 
     @Test
+    fun `팀의 게스트가 세 개가 될 때까지만 복원한다`() {
+        Fixture().use { f ->
+            f.addBackup("b1")
+            val otherTeam = GuestFixtures.team.copy(id = 11)
+            for (vmid in 130..133) f.guests.saveNew(GuestFixtures.guest(GuestKind.LXC).copy(vmid = vmid, team = otherTeam))
+            f.guests.saveNew(GuestFixtures.guest(GuestKind.QEMU).copy(vmid = 106))
+
+            val task = f.restore("vault:b1").taskId
+            f.finish(task, "OK")
+            assertEquals(3, f.guests.countByTeam(10))
+
+            assertThrows<GuestException.GuestQuotaExceeded> { f.restore("vault:b1") }
+            assertEquals(3, f.guests.countByTeam(10))
+            assertEquals(1, f.server.writes.size)
+        }
+    }
+
+    @Test
+    fun `실패해서 지워진 복원은 게스트 수에 들어가지 않는다`() {
+        Fixture().use { f ->
+            f.addBackup("b1")
+            f.guests.saveNew(GuestFixtures.guest(GuestKind.LXC).copy(vmid = 106))
+            f.finish(f.restore("vault:b1").taskId, "unable to restore")
+
+            assertEquals(120, f.restore("vault:b1").vmid)
+            assertEquals(3, f.guests.countByTeam(10))
+        }
+    }
+
+    @Test
+    fun `복원 기록을 잡는 사이 팀의 게스트가 다 차면 물러난다`() {
+        Fixture().use { f ->
+            f.addBackup("b1")
+            f.guests.saveNew(GuestFixtures.guest(GuestKind.LXC).copy(vmid = 106))
+            f.guests.afterSave = { f.guests.saved += GuestFixtures.guest(GuestKind.LXC).copy(id = 7, vmid = 107) }
+
+            assertThrows<GuestException.GuestQuotaExceeded> { f.restore("vault:b1") }
+
+            assertEquals(listOf(VMID, 106, 107), f.guests.saved.map { it.vmid })
+            assertEquals(emptyList(), f.server.writes)
+        }
+    }
+
+    @Test
     fun `VMID가 재사용되기 전에 시작한 작업은 조회하지 않는다`() {
         Fixture().use { f ->
             val created = GuestFixtures.createdAt.epochSecond
@@ -465,6 +511,7 @@ class ProxmoxGuestBackupAdapterContractTest {
                 backupPort,
                 ProxmoxGuestDiskAdapter(api),
                 GuestBackupProperties(backupStorage),
+                GuestProperties(),
             )
 
         init {

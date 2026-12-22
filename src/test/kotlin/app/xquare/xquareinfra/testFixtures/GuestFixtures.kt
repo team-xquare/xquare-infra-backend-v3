@@ -54,6 +54,8 @@ class FakeGuestPersistencePort(
 
     override fun findRestoringByTeam(teamId: Long): List<Guest> = saved.filter { it.team.id == teamId && it.restore != null }
 
+    override fun countByTeam(teamId: Long): Int = saved.count { it.team.id == teamId }
+
     override fun saveNew(guest: Guest): Guest? {
         if (findByVmid(guest.vmid) != null) return null
         return guest.copy(id = nextId++).also {

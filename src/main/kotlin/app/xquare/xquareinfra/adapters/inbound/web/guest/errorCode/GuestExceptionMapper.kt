@@ -18,6 +18,7 @@ object GuestExceptionMapper {
                 is GuestException.UnsupportedGuest -> HttpStatus.CONFLICT to GuestErrorCode.UNSUPPORTED_GUEST
                 is GuestException.GuestRunning -> HttpStatus.CONFLICT to GuestErrorCode.GUEST_RUNNING
                 is GuestException.GuestHasSnapshots -> HttpStatus.CONFLICT to GuestErrorCode.GUEST_HAS_SNAPSHOTS
+                is GuestException.GuestQuotaExceeded -> HttpStatus.CONFLICT to GuestErrorCode.GUEST_QUOTA_EXCEEDED
                 is GuestException.MountPathInUse -> HttpStatus.CONFLICT to GuestErrorCode.MOUNT_PATH_IN_USE
                 is GuestException.NoFreeDiskSlot -> HttpStatus.CONFLICT to GuestErrorCode.NO_FREE_DISK_SLOT
                 is GuestException.InsufficientStorage -> HttpStatus.CONFLICT to GuestErrorCode.INSUFFICIENT_STORAGE

@@ -11,6 +11,9 @@ sealed class GuestException : UseCaseException() {
 
     data object GuestHasSnapshots : GuestException()
 
+    /** 팀이 가질 수 있는 게스트 수를 다 썼다. */
+    data object GuestQuotaExceeded : GuestException()
+
     data object InvalidDiskSize : GuestException()
 
     data object InvalidMountPath : GuestException()

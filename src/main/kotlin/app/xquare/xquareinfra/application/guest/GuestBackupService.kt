@@ -34,6 +34,7 @@ class GuestBackupService(
     private val guestBackupPort: GuestBackupPort,
     private val guestDiskPort: GuestDiskPort,
     private val properties: GuestBackupProperties,
+    private val guestProperties: GuestProperties,
 ) : ListGuestBackupsUseCase,
     CreateGuestBackupUseCase,
     RestoreGuestBackupUseCase,
@@ -68,6 +69,8 @@ class GuestBackupService(
         if (guestPersistencePort.findRestoringByTeam(teamId).any { guestAccess.settleRestore(it) == GuestTaskState.RUNNING }) {
             throw GuestException.RestoreInProgress
         }
+        // 실패한 복원의 기록은 위에서 지워졌으므로 그 뒤에 센다.
+        if (guestPersistencePort.countByTeam(teamId) >= guestProperties.maxPerTeam) throw GuestException.GuestQuotaExceeded
         val state = guestDiskPort.read(source) ?: throw GuestException.GuestNotFound
         val backup =
             ownBackups(source, state.node, storage).find { it.id == command.backupId }
@@ -77,10 +80,14 @@ class GuestBackupService(
         if (required > available) throw GuestException.InsufficientStorage
 
         val target = reserveVmid(source)
-        // 여유 공간 검사는 예약이 아니다. 동시에 온 요청은 기록을 잡은 뒤 서로를 보고 물러난다.
+        // 앞의 여유 공간과 게스트 수 검사는 예약이 아니다. 동시에 온 요청은 기록을 잡은 뒤 서로를 보고 물러난다.
         if (guestPersistencePort.findRestoringByTeam(teamId).any { it.id != target.id }) {
             guestPersistencePort.delete(target)
             throw GuestException.RestoreInProgress
+        }
+        if (guestPersistencePort.countByTeam(teamId) > guestProperties.maxPerTeam) {
+            guestPersistencePort.delete(target)
+            throw GuestException.GuestQuotaExceeded
         }
         val taskId =
             try {

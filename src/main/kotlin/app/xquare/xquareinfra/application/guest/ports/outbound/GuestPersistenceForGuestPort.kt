@@ -13,6 +13,9 @@ interface GuestPersistenceForGuestPort {
     /** [Guest.restore]가 남아 있는 팀의 기록 */
     fun findRestoringByTeam(teamId: Long): List<Guest>
 
+    /** 복원 중인 기록까지 센 팀의 게스트 수 */
+    fun countByTeam(teamId: Long): Int
+
     /**
      * 새 기록을 만들고 id가 채워진 결과를 돌려준다. 같은 VMID의 기록이 이미 있으면 아무것도 바꾸지 않고 null을 돌려준다.
      * 조회 후 저장이 아니라 유일 제약으로 판정해야 동시에 온 복원이 같은 VMID를 잡지 않는다.
