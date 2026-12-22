@@ -1,6 +1,7 @@
 package app.xquare.xquareinfra.domain.guest
 
 import app.xquare.xquareinfra.domain.team.Team
+import java.time.Instant
 
 /** 팀이 소유한 Proxmox 게스트. 노드는 옮겨질 수 있으므로 저장하지 않고 VMID로 조회한다. */
 data class Guest(
@@ -8,6 +9,8 @@ data class Guest(
     val vmid: Int,
     val kind: GuestKind,
     val team: Team,
+    /** 이 VMID를 우리가 쓰기 시작한 시각. 그 전의 백업은 VMID가 재사용되기 전 다른 게스트의 것이다. */
+    val createdAt: Instant,
 )
 
 enum class GuestKind(

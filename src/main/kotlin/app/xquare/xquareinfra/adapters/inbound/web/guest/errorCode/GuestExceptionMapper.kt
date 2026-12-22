@@ -11,6 +11,8 @@ object GuestExceptionMapper {
             when (ex) {
                 is GuestException.GuestNotFound -> HttpStatus.NOT_FOUND to GuestErrorCode.GUEST_NOT_FOUND
                 is GuestException.DiskNotFound -> HttpStatus.NOT_FOUND to GuestErrorCode.DISK_NOT_FOUND
+                is GuestException.BackupNotFound -> HttpStatus.NOT_FOUND to GuestErrorCode.BACKUP_NOT_FOUND
+                is GuestException.TaskNotFound -> HttpStatus.NOT_FOUND to GuestErrorCode.TASK_NOT_FOUND
                 is GuestException.InvalidDiskSize -> HttpStatus.BAD_REQUEST to GuestErrorCode.INVALID_DISK_SIZE
                 is GuestException.InvalidMountPath -> HttpStatus.BAD_REQUEST to GuestErrorCode.INVALID_MOUNT_PATH
                 is GuestException.UnsupportedGuest -> HttpStatus.CONFLICT to GuestErrorCode.UNSUPPORTED_GUEST
@@ -21,6 +23,10 @@ object GuestExceptionMapper {
                 is GuestException.InsufficientStorage -> HttpStatus.CONFLICT to GuestErrorCode.INSUFFICIENT_STORAGE
                 is GuestException.DiskNotDeletable -> HttpStatus.CONFLICT to GuestErrorCode.DISK_NOT_DELETABLE
                 is GuestException.DiskChangePending -> HttpStatus.CONFLICT to GuestErrorCode.DISK_CHANGE_PENDING
+                is GuestException.BackupInProgress -> HttpStatus.CONFLICT to GuestErrorCode.BACKUP_IN_PROGRESS
+                is GuestException.UnsupportedBackup -> HttpStatus.CONFLICT to GuestErrorCode.UNSUPPORTED_BACKUP
+                is GuestException.NoFreeVmid -> HttpStatus.CONFLICT to GuestErrorCode.NO_FREE_VMID
+                is GuestException.BackupNotConfigured -> HttpStatus.SERVICE_UNAVAILABLE to GuestErrorCode.BACKUP_NOT_CONFIGURED
                 is GuestException.ProxmoxRejected -> HttpStatus.CONFLICT to GuestErrorCode.PROXMOX_REJECTED
                 is GuestException.ProxmoxUnavailable -> HttpStatus.SERVICE_UNAVAILABLE to GuestErrorCode.PROXMOX_UNAVAILABLE
                 is GuestException.OutcomeUnknown -> HttpStatus.SERVICE_UNAVAILABLE to GuestErrorCode.OUTCOME_UNKNOWN

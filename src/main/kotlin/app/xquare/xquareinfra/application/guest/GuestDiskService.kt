@@ -1,6 +1,5 @@
 package app.xquare.xquareinfra.application.guest
 
-import app.xquare.xquareinfra.application.global.exception.CommonException
 import app.xquare.xquareinfra.application.guest.ports.inbound.AddGuestDiskCommand
 import app.xquare.xquareinfra.application.guest.ports.inbound.AddGuestDiskResult
 import app.xquare.xquareinfra.application.guest.ports.inbound.AddGuestDiskUseCase
@@ -15,7 +14,6 @@ import app.xquare.xquareinfra.application.guest.ports.outbound.GuestDiskState
 import app.xquare.xquareinfra.application.guest.ports.outbound.GuestPersistenceForGuestPort
 import app.xquare.xquareinfra.domain.guest.Guest
 import app.xquare.xquareinfra.domain.guest.GuestKind
-import app.xquare.xquareinfra.domain.user.User
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
 
@@ -30,10 +28,10 @@ class GuestDiskService(
     AddGuestDiskUseCase,
     DeleteGuestDiskUseCase {
     override fun listDisks(query: ListGuestDisksQuery): ListGuestDisksResult =
-        ListGuestDisksResult(read(findGuest(query.user, query.vmid)).disks)
+        ListGuestDisksResult(read(guestPersistencePort.findAuthorized(query.user, query.vmid)).disks)
 
     override fun addDisk(command: AddGuestDiskCommand): AddGuestDiskResult {
-        val guest = findGuest(command.user, command.vmid)
+        val guest = guestPersistencePort.findAuthorized(command.user, command.vmid)
         if (command.sizeGib !in 1..properties.maxGib) throw GuestException.InvalidDiskSize
         if (!isMountPathAllowed(guest.kind, command.mountPath)) throw GuestException.InvalidMountPath
 
@@ -53,7 +51,7 @@ class GuestDiskService(
     }
 
     override fun deleteDisk(command: DeleteGuestDiskCommand): DeleteGuestDiskResult {
-        val guest = findGuest(command.user, command.vmid)
+        val guest = guestPersistencePort.findAuthorized(command.user, command.vmid)
         val state = read(guest)
         val disk = state.disks.find { it.slot == command.slot } ?: throw GuestException.DiskNotFound
         if (disk.slot in state.bootSlots || (disk.slot !in guest.kind.dataSlots && !disk.detached)) {
@@ -67,15 +65,6 @@ class GuestDiskService(
         guestDiskPort.delete(guest, state, disk.slot)
         if (readAfterChange(guest).disks.any { it.slot == disk.slot }) throw GuestException.OutcomeUnknown
         return DeleteGuestDiskResult
-    }
-
-    private fun findGuest(
-        user: User,
-        vmid: Int,
-    ): Guest {
-        val guest = guestPersistencePort.findByVmid(vmid) ?: throw GuestException.GuestNotFound
-        if (!guest.team.isMember(user)) throw CommonException.NotTeamMember
-        return guest
     }
 
     private fun read(guest: Guest): GuestDiskState = guestDiskPort.read(guest) ?: throw GuestException.GuestNotFound

@@ -102,6 +102,8 @@ proxmox:
 guest:
   disk:
     max-gib: ${GUEST_DISK_MAX_GIB:100}
+  backup:
+    storage: ${GUEST_BACKUP_STORAGE:}
 
 swagger:
   user: ${SWAGGER_USER}

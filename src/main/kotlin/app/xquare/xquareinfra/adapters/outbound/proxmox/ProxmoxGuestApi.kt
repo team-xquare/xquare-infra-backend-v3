@@ -44,9 +44,18 @@ class ProxmoxGuestApi(
     fun get(
         path: String,
         vararg query: Pair<String, String>,
-    ): JsonNode =
+    ): JsonNode = getUnlessInvalid(path, *query) ?: throw GuestException.ProxmoxUnavailable
+
+    /** Proxmox가 매개변수 오류(400)로 답하면 null이다. 없는 작업이나 사용 중인 VMID를 이렇게 알린다. */
+    fun getUnlessInvalid(
+        path: String,
+        vararg query: Pair<String, String>,
+    ): JsonNode? =
         try {
             http.get(path, *query)
+        } catch (e: ProxmoxStatusException) {
+            if (e.code != 400) throw unavailable(path, e)
+            null
         } catch (e: IOException) {
             throw unavailable(path, e)
         } catch (e: GeneralSecurityException) {

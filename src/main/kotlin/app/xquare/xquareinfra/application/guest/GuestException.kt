@@ -27,6 +27,18 @@ sealed class GuestException : UseCaseException() {
 
     data object DiskChangePending : GuestException()
 
+    data object BackupNotConfigured : GuestException()
+
+    data object BackupNotFound : GuestException()
+
+    data object BackupInProgress : GuestException()
+
+    data object UnsupportedBackup : GuestException()
+
+    data object NoFreeVmid : GuestException()
+
+    data object TaskNotFound : GuestException()
+
     /** 조회에 실패했다. 아무것도 바꾸지 않았다. */
     data object ProxmoxUnavailable : GuestException()
 
