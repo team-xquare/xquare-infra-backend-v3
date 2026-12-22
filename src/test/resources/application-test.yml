@@ -79,6 +79,9 @@ proxmox:
   token-id: ${TEST_PROXMOX_TOKEN_ID:test@pve!test}
   token-secret: ${TEST_PROXMOX_TOKEN_SECRET:test-proxmox-secret}
   ca-cert: ${TEST_PROXMOX_CA_CERT:}
+  template-storage: ${TEST_PROXMOX_TEMPLATE_STORAGE:local}
+  disk-storage: ${TEST_PROXMOX_DISK_STORAGE:local-lvm}
+  bridge: ${TEST_PROXMOX_BRIDGE:vmbr0}
 
 swagger:
   user: ${TEST_SWAGGER_USER:test-user}

@@ -16,6 +16,8 @@ object CommonExceptionMapper {
                 ResponseEntity.status(HttpStatus.NOT_FOUND).body(CommonErrorCode.USER_NOT_FOUND.toWrappedDto())
             is CommonException.AddonNotFound ->
                 ResponseEntity.status(HttpStatus.NOT_FOUND).body(CommonErrorCode.ADDON_NOT_FOUND.toWrappedDto())
+            is CommonException.ContainerNotFound ->
+                ResponseEntity.status(HttpStatus.NOT_FOUND).body(CommonErrorCode.CONTAINER_NOT_FOUND.toWrappedDto())
             is CommonException.ApplicationNotFound ->
                 ResponseEntity.status(HttpStatus.NOT_FOUND).body(CommonErrorCode.APPLICATION_NOT_FOUND.toWrappedDto())
             is CommonException.NoticeNotFound ->
