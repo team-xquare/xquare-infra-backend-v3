@@ -10,6 +10,8 @@ object ContainerExceptionMapper {
         when (ex) {
             is ContainerException.NoAvailableNode ->
                 ResponseEntity.internalServerError().body(ContainerErrorCode.NO_AVAILABLE_NODE.toWrappedDto())
+            is ContainerException.NoAvailableIp ->
+                ResponseEntity.internalServerError().body(ContainerErrorCode.NO_AVAILABLE_IP.toWrappedDto())
             is ContainerException.TaskFailed ->
                 ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(ContainerErrorCode.PROXMOX_TASK_FAILED.toWrappedDto())
             is ContainerException.TaskTimedOut ->

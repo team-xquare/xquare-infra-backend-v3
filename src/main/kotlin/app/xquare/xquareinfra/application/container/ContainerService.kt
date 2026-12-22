@@ -48,6 +48,8 @@ class ContainerService(
                     containerProvisionPort.createContainer(team.id!!, command.name, command.spec, command.sshPublicKey)
                 } catch (e: ProxmoxException.NoAvailableNode) {
                     throw ContainerException.NoAvailableNode
+                } catch (e: ProxmoxException.NoAvailableIp) {
+                    throw ContainerException.NoAvailableIp
                 } catch (e: ProxmoxException.TaskFailed) {
                     throw ContainerException.TaskFailed
                 } catch (e: ProxmoxException.TaskTimedOut) {

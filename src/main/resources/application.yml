@@ -100,6 +100,10 @@ proxmox:
   template-storage: ${PROXMOX_TEMPLATE_STORAGE:local}
   disk-storage: ${PROXMOX_DISK_STORAGE:local-lvm}
   bridge: ${PROXMOX_BRIDGE:vmbr0}
+  gateway: ${PROXMOX_GATEWAY}
+  subnet-prefix: ${PROXMOX_SUBNET_PREFIX}
+  ip-range-start: ${PROXMOX_IP_RANGE_START}
+  ip-range-end: ${PROXMOX_IP_RANGE_END}
 
 swagger:
   user: ${SWAGGER_USER}

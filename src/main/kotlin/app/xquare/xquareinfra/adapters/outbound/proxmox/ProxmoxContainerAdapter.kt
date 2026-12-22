@@ -13,6 +13,8 @@ class ProxmoxContainerAdapter(
     private val proxmoxClient: ProxmoxClient,
     private val proxmoxProperties: ProxmoxProperties,
 ) : ContainerProvisionPort {
+    private val networkLock = Any()
+
     override fun createContainer(
         teamId: Long,
         name: String,
@@ -20,35 +22,41 @@ class ProxmoxContainerAdapter(
         sshPublicKey: String,
     ): Int {
         val node = findLeastUsedNode()
-        val vmid =
-            proxmoxClient
-                .getNextVmid(
-                    authorization = "PVEAPIToken=${proxmoxProperties.tokenId}=${proxmoxProperties.tokenSecret}",
-                ).data
 
-        val upid =
-            proxmoxClient
-                .createContainer(
-                    authorization = "PVEAPIToken=${proxmoxProperties.tokenId}=${proxmoxProperties.tokenSecret}",
-                    node = node,
-                    request =
-                        ProxmoxCreateContainerRequest(
-                            vmid = vmid,
-                            hostname = name,
-                            ostemplate = "${proxmoxProperties.templateStorage}:vztmpl/${spec.os.toProxmox().template}",
-                            cores = spec.cpu.toProxmox().cores,
-                            memory = spec.memory.toProxmox().mb,
-                            swap = spec.swap.toProxmox().mb,
-                            rootfs = "${proxmoxProperties.diskStorage}:${spec.storage.toProxmox().gb}",
-                            net0 = "name=eth0,bridge=${proxmoxProperties.bridge},ip=dhcp",
-                            sshPublicKeys = sshPublicKey,
-                            tags = "xquare;team-$teamId",
-                        ),
-                ).data
+        synchronized(networkLock) {
+            val vmid =
+                proxmoxClient
+                    .getNextVmid(
+                        authorization = "PVEAPIToken=${proxmoxProperties.tokenId}=${proxmoxProperties.tokenSecret}",
+                    ).data
+            val ip = findAvailableIp()
 
-        awaitTask(node, upid)
+            val upid =
+                proxmoxClient
+                    .createContainer(
+                        authorization = "PVEAPIToken=${proxmoxProperties.tokenId}=${proxmoxProperties.tokenSecret}",
+                        node = node,
+                        request =
+                            ProxmoxCreateContainerRequest(
+                                vmid = vmid,
+                                hostname = name,
+                                ostemplate = "${proxmoxProperties.templateStorage}:vztmpl/${spec.os.toProxmox().template}",
+                                cores = spec.cpu.toProxmox().cores,
+                                memory = spec.memory.toProxmox().mb,
+                                swap = spec.swap.toProxmox().mb,
+                                rootfs = "${proxmoxProperties.diskStorage}:${spec.storage.toProxmox().gb}",
+                                net0 =
+                                    "name=eth0,bridge=${proxmoxProperties.bridge},ip=$ip/${proxmoxProperties.subnetPrefix}," +
+                                        "gw=${proxmoxProperties.gateway}",
+                                sshPublicKeys = sshPublicKey,
+                                tags = "xquare;team-$teamId",
+                            ),
+                    ).data
 
-        return vmid
+            awaitTask(node, upid)
+
+            return vmid
+        }
     }
 
     private fun awaitTask(
@@ -87,4 +95,42 @@ class ProxmoxContainerAdapter(
             .minByOrNull { it.mem!!.toDouble() / it.maxmem!! }
             ?.node
             ?: throw ProxmoxException.NoAvailableNode()
+
+    private fun findAvailableIp(): String {
+        val usedIps = findUsedIps()
+
+        return (proxmoxProperties.ipRangeStart.toIpNumber()..proxmoxProperties.ipRangeEnd.toIpNumber())
+            .asSequence()
+            .map { it.toIpAddress() }
+            .firstOrNull { it !in usedIps }
+            ?: throw ProxmoxException.NoAvailableIp()
+    }
+
+    private fun findUsedIps(): Set<String> =
+        proxmoxClient
+            .getVms(
+                authorization = "PVEAPIToken=${proxmoxProperties.tokenId}=${proxmoxProperties.tokenSecret}",
+            ).data
+            .filter { it.type == "lxc" }
+            .flatMap { vm ->
+                proxmoxClient
+                    .getContainerConfig(
+                        authorization = "PVEAPIToken=${proxmoxProperties.tokenId}=${proxmoxProperties.tokenSecret}",
+                        node = vm.node,
+                        vmid = vm.vmid,
+                    ).data
+                    .filterKeys { it.startsWith("net") }
+                    .values
+            }.mapNotNull { network ->
+                network
+                    .toString()
+                    .split(",")
+                    .find { it.startsWith("ip=") }
+                    ?.removePrefix("ip=")
+                    ?.substringBefore("/")
+            }.toSet()
+
+    private fun String.toIpNumber(): Long = split(".").fold(0L) { number, octet -> number * 256 + octet.toLong() }
+
+    private fun Long.toIpAddress(): String = listOf(24, 16, 8, 0).joinToString(".") { ((this shr it) and 255).toString() }
 }
