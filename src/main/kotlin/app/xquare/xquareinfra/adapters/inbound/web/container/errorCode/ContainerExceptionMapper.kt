@@ -1,0 +1,18 @@
+package app.xquare.xquareinfra.adapters.inbound.web.container.errorCode
+
+import app.xquare.xquareinfra.application.container.ContainerException
+import app.xquare.xquareinfra.infrastructure.web.toWrappedDto
+import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
+
+object ContainerExceptionMapper {
+    fun toResponseEntity(ex: ContainerException): ResponseEntity<Any> =
+        when (ex) {
+            is ContainerException.NoAvailableNode ->
+                ResponseEntity.internalServerError().body(ContainerErrorCode.NO_AVAILABLE_NODE.toWrappedDto())
+            is ContainerException.TaskFailed ->
+                ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(ContainerErrorCode.PROXMOX_TASK_FAILED.toWrappedDto())
+            is ContainerException.TaskTimedOut ->
+                ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT).body(ContainerErrorCode.PROXMOX_TASK_TIMED_OUT.toWrappedDto())
+        }
+}
