@@ -86,7 +86,7 @@ services:
 
   redis:
     image: redis:8.2.2-alpine
-    command: ["redis-server", "--save", "60 1", "--dir", "/data"]
+    command: ["redis-server", "--save", "60 1", "--appendonly", "yes", "--appendfsync", "always", "--dir", "/data"]
     volumes:
       - redis-data:/data
     healthcheck:
