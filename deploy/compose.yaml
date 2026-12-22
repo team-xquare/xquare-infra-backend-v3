@@ -6,7 +6,7 @@ x-logging: &logging
 
 services:
   backend:
-    image: ghcr.io/team-xquare/xquare-infra-backend-v3:latest
+    image: ghcr.io/team-xquare/xquare-infra-backend-v3:9160f6de82591f8016debd8a9940c9e4a62da20d
     environment:
       SPRING_CONFIG_IMPORT: "optional:configtree:/run/secrets/"
       ARGO_WORKFLOWS_URL: ${ARGO_WORKFLOWS_URL:?}
