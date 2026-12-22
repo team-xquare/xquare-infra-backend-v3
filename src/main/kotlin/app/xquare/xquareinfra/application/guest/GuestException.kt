@@ -1,0 +1,38 @@
+package app.xquare.xquareinfra.application.guest
+
+import app.xquare.xquareinfra.application.global.exception.UseCaseException
+
+sealed class GuestException : UseCaseException() {
+    data object GuestNotFound : GuestException()
+
+    data object UnsupportedGuest : GuestException()
+
+    data object GuestRunning : GuestException()
+
+    data object GuestHasSnapshots : GuestException()
+
+    data object InvalidDiskSize : GuestException()
+
+    data object InvalidMountPath : GuestException()
+
+    data object MountPathInUse : GuestException()
+
+    data object NoFreeDiskSlot : GuestException()
+
+    data object InsufficientStorage : GuestException()
+
+    data object DiskNotFound : GuestException()
+
+    data object DiskNotDeletable : GuestException()
+
+    data object DiskChangePending : GuestException()
+
+    /** 조회에 실패했다. 아무것도 바꾸지 않았다. */
+    data object ProxmoxUnavailable : GuestException()
+
+    /** Proxmox가 변경을 거절했고 설정이 그대로인 것까지 확인했다. */
+    data object ProxmoxRejected : GuestException()
+
+    /** 변경이 적용됐는지 알 수 없다. 다시 보내지 말고 현재 상태를 조회해야 한다. */
+    data object OutcomeUnknown : GuestException()
+}
