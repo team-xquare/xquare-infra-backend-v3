@@ -26,25 +26,56 @@ class ProxmoxContainerAdapter(
                     authorization = "PVEAPIToken=${proxmoxProperties.tokenId}=${proxmoxProperties.tokenSecret}",
                 ).data
 
-        proxmoxClient.createContainer(
-            authorization = "PVEAPIToken=${proxmoxProperties.tokenId}=${proxmoxProperties.tokenSecret}",
-            node = node,
-            request =
-                ProxmoxCreateContainerRequest(
-                    vmid = vmid,
-                    hostname = name,
-                    ostemplate = "${proxmoxProperties.templateStorage}:vztmpl/${spec.os.toProxmox().template}",
-                    cores = spec.cpu.toProxmox().cores,
-                    memory = spec.memory.toProxmox().mb,
-                    swap = spec.swap.toProxmox().mb,
-                    rootfs = "${proxmoxProperties.diskStorage}:${spec.storage.toProxmox().gb}",
-                    net0 = "name=eth0,bridge=${proxmoxProperties.bridge},ip=dhcp",
-                    sshPublicKeys = sshPublicKey,
-                    tags = "xquare;team-$teamId",
-                ),
-        )
+        val upid =
+            proxmoxClient
+                .createContainer(
+                    authorization = "PVEAPIToken=${proxmoxProperties.tokenId}=${proxmoxProperties.tokenSecret}",
+                    node = node,
+                    request =
+                        ProxmoxCreateContainerRequest(
+                            vmid = vmid,
+                            hostname = name,
+                            ostemplate = "${proxmoxProperties.templateStorage}:vztmpl/${spec.os.toProxmox().template}",
+                            cores = spec.cpu.toProxmox().cores,
+                            memory = spec.memory.toProxmox().mb,
+                            swap = spec.swap.toProxmox().mb,
+                            rootfs = "${proxmoxProperties.diskStorage}:${spec.storage.toProxmox().gb}",
+                            net0 = "name=eth0,bridge=${proxmoxProperties.bridge},ip=dhcp",
+                            sshPublicKeys = sshPublicKey,
+                            tags = "xquare;team-$teamId",
+                        ),
+                ).data
+
+        awaitTask(node, upid)
 
         return vmid
+    }
+
+    private fun awaitTask(
+        node: String,
+        upid: String,
+    ) {
+        val deadline = System.currentTimeMillis() + proxmoxProperties.taskTimeoutMillis
+
+        while (System.currentTimeMillis() < deadline) {
+            val task =
+                proxmoxClient
+                    .getTaskStatus(
+                        authorization = "PVEAPIToken=${proxmoxProperties.tokenId}=${proxmoxProperties.tokenSecret}",
+                        node = node,
+                        upid = upid,
+                    ).data
+
+            if (task.status == "stopped") {
+                val exitStatus = task.exitstatus.orEmpty()
+                if (exitStatus == "OK" || exitStatus.startsWith("WARNINGS")) return
+                throw ProxmoxException.TaskFailed()
+            }
+
+            Thread.sleep(proxmoxProperties.taskPollIntervalMillis)
+        }
+
+        throw ProxmoxException.TaskTimedOut()
     }
 
     private fun findLeastUsedNode(): String =

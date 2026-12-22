@@ -11,6 +11,7 @@ import app.xquare.xquareinfra.application.global.exception.CommonException
 import app.xquare.xquareinfra.domain.container.Container
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
 
 @Service
 @Transactional
@@ -28,13 +29,18 @@ class ContainerService(
             throw CommonException.NotTeamMember
         }
 
+        val createdAt = Instant.now()
         val vmid =
             try {
                 containerProvisionPort.createContainer(team.id!!, command.name, command.spec, command.sshPublicKey)
             } catch (e: ProxmoxException.NoAvailableNode) {
                 throw ContainerException.NoAvailableNode
+            } catch (e: ProxmoxException.TaskFailed) {
+                throw ContainerException.TaskFailed
+            } catch (e: ProxmoxException.TaskTimedOut) {
+                throw ContainerException.TaskTimedOut
             }
-        val savedContainer = containerPersistencePort.save(Container(team = team, vmid = vmid))
+        val savedContainer = containerPersistencePort.save(Container(team = team, vmid = vmid, createdAt = createdAt))
 
         return CreateContainerResult(containerId = savedContainer.id!!)
     }

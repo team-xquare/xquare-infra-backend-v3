@@ -6,4 +6,6 @@ enum class ContainerErrorCode(
     override val value: String,
 ) : ErrorCode {
     NO_AVAILABLE_NODE("NO_AVAILABLE_NODE"),
+    PROXMOX_TASK_FAILED("PROXMOX_TASK_FAILED"),
+    PROXMOX_TASK_TIMED_OUT("PROXMOX_TASK_TIMED_OUT"),
 }

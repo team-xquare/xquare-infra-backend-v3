@@ -3,6 +3,7 @@ package app.xquare.xquareinfra.infrastructure.proxmox
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxCreateContainerRequest
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxNode
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxResponse
+import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxTaskStatus
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxVersion
 import org.springframework.cloud.openfeign.FeignClient
 import org.springframework.web.bind.annotation.GetMapping
@@ -38,4 +39,11 @@ interface ProxmoxClient {
         @PathVariable node: String,
         @RequestBody request: ProxmoxCreateContainerRequest,
     ): ProxmoxResponse<String>
+
+    @GetMapping("/api2/json/nodes/{node}/tasks/{upid}/status")
+    fun getTaskStatus(
+        @RequestHeader("Authorization") authorization: String,
+        @PathVariable node: String,
+        @PathVariable upid: String,
+    ): ProxmoxResponse<ProxmoxTaskStatus>
 }

@@ -10,6 +10,7 @@ fun ContainerPersistenceEntity.toDomain(): Container =
         id = this.id,
         team = this.team.toDomain(),
         vmid = this.vmid,
+        createdAt = this.createdAt,
     )
 
 fun Container.toPersistence(): ContainerPersistenceEntity =
@@ -17,4 +18,5 @@ fun Container.toPersistence(): ContainerPersistenceEntity =
         id = this.id,
         team = this.team.toPersistence(),
         vmid = this.vmid,
+        createdAt = this.createdAt,
     )

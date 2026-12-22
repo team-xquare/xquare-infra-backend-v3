@@ -4,4 +4,8 @@ import app.xquare.xquareinfra.application.global.exception.UseCaseException
 
 sealed class ContainerException : UseCaseException() {
     data object NoAvailableNode : ContainerException()
+
+    data object TaskFailed : ContainerException()
+
+    data object TaskTimedOut : ContainerException()
 }

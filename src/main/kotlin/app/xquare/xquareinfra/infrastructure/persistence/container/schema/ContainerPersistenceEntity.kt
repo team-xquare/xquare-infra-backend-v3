@@ -10,6 +10,7 @@ import jakarta.persistence.Id
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
+import java.time.Instant
 
 @Entity
 @Table(name = "containers")
@@ -22,4 +23,6 @@ data class ContainerPersistenceEntity(
     val team: TeamPersistenceEntity,
     @Column(nullable = false, unique = true)
     val vmid: Int,
+    @Column(name = "created_at", nullable = false)
+    val createdAt: Instant,
 )
