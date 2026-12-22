@@ -5,6 +5,7 @@ import app.xquare.xquareinfra.infrastructure.nginxProxyManager.NginxProxyManager
 import app.xquare.xquareinfra.infrastructure.nginxProxyManager.NginxProxyManagerProperties
 import app.xquare.xquareinfra.infrastructure.nginxProxyManager.dtos.NginxProxyManagerCreateProxyHostRequest
 import app.xquare.xquareinfra.infrastructure.nginxProxyManager.dtos.NginxProxyManagerTokenRequest
+import feign.FeignException
 import org.springframework.stereotype.Component
 
 @Component
@@ -31,10 +32,14 @@ class NginxProxyManagerDomainAdapter(
             ).id
 
     override fun disconnectDomain(proxyHostId: Long) {
-        nginxProxyManagerClient.deleteProxyHost(
-            authorization = createAuthorization(),
-            proxyHostId = proxyHostId,
-        )
+        try {
+            nginxProxyManagerClient.deleteProxyHost(
+                authorization = createAuthorization(),
+                proxyHostId = proxyHostId,
+            )
+        } catch (e: FeignException.NotFound) {
+            return
+        }
     }
 
     private fun createAuthorization(): String {

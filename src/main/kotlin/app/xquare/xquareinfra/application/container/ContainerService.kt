@@ -134,14 +134,19 @@ class ContainerService(
 
         val proxyHostId = containerDomainPort.connectDomain(command.subdomain, ip, command.port)
         val savedContainerDomain =
-            containerDomainPersistencePort.save(
-                ContainerDomain(
-                    container = container,
-                    subdomain = command.subdomain,
-                    port = command.port,
-                    proxyHostId = proxyHostId,
-                ),
-            )
+            try {
+                containerDomainPersistencePort.save(
+                    ContainerDomain(
+                        container = container,
+                        subdomain = command.subdomain,
+                        port = command.port,
+                        proxyHostId = proxyHostId,
+                    ),
+                )
+            } catch (e: Exception) {
+                containerDomainPort.disconnectDomain(proxyHostId)
+                throw e
+            }
 
         return ConnectContainerDomainResult(containerDomainId = savedContainerDomain.id!!)
     }
