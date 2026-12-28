@@ -1,0 +1,120 @@
+package app.xquare.xquareinfra.application.container
+
+import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerCommand
+import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerResult
+import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerUseCase
+import app.xquare.xquareinfra.application.container.ports.outbound.ContainerPersistenceForContainerPort
+import app.xquare.xquareinfra.application.container.ports.outbound.ContainerProvisionPort
+import app.xquare.xquareinfra.application.container.ports.outbound.ContainerTask
+import app.xquare.xquareinfra.application.container.ports.outbound.RemoteContainerState
+import app.xquare.xquareinfra.application.container.ports.outbound.TeamPersistenceForContainerPort
+import app.xquare.xquareinfra.application.global.exception.CommonException
+import app.xquare.xquareinfra.domain.container.Container
+import app.xquare.xquareinfra.domain.container.ContainerStatus
+import app.xquare.xquareinfra.domain.team.Team
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.stereotype.Service
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+@Service
+class ContainerService(
+    private val teamPersistencePort: TeamPersistenceForContainerPort,
+    private val containerPersistencePort: ContainerPersistenceForContainerPort,
+    private val containerProvisionPort: ContainerProvisionPort,
+    @Value("\${guest.max-per-team:3}")
+    private val maxContainersPerTeam: Int = 3,
+) : CreateContainerUseCase {
+    private val creatingTeams = ConcurrentHashMap.newKeySet<Long>()
+    private val allocationLock = Any()
+
+    override fun createContainer(command: CreateContainerCommand): CreateContainerResult {
+        val team =
+            teamPersistencePort.findById(command.teamId)
+                ?: throw CommonException.TeamNotFound
+
+        if (!team.isMember(command.user)) {
+            throw CommonException.NotTeamMember
+        }
+
+        return oneAtATime(team.id!!) {
+            reconcileUnfinished(team.id)
+
+            if (containerPersistencePort.countByTeamId(team.id) >= maxContainersPerTeam) {
+                throw ContainerException.QuotaExceeded
+            }
+
+            val (container, task) = requestCreation(team, command)
+
+            try {
+                containerProvisionPort.awaitCreation(task)
+            } catch (e: ContainerException.TaskFailed) {
+                containerPersistencePort.delete(container.id!!)
+                throw e
+            }
+            containerPersistencePort.markRunning(container.id!!)
+
+            CreateContainerResult(containerId = container.id)
+        }
+    }
+
+    private fun requestCreation(
+        team: Team,
+        command: CreateContainerCommand,
+    ): Pair<Container, ContainerTask> =
+        synchronized(allocationLock) {
+            val allocation = containerProvisionPort.allocate(containerPersistencePort.findAllocations())
+            val container =
+                containerPersistencePort.save(
+                    Container(
+                        team = team,
+                        vmid = allocation.vmid,
+                        ipAddress = allocation.ipAddress,
+                        tag = "cid-${UUID.randomUUID()}",
+                        status = ContainerStatus.CREATING,
+                        createdAt = Instant.now(),
+                    ),
+                )
+
+            try {
+                container to
+                    containerProvisionPort.createContainer(
+                        allocation,
+                        container.tag,
+                        team.id!!,
+                        command.name,
+                        command.spec,
+                        command.sshPublicKey,
+                    )
+            } catch (e: ContainerException) {
+                if (e != ContainerException.ProxmoxUnavailable) containerPersistencePort.delete(container.id!!)
+                throw e
+            }
+        }
+
+    private fun reconcileUnfinished(teamId: Long) {
+        containerPersistencePort
+            .findByTeamId(teamId)
+            .filter { it.status == ContainerStatus.CREATING }
+            .forEach {
+                when (containerProvisionPort.inspect(it.vmid, it.tag)) {
+                    RemoteContainerState.PRESENT -> containerPersistencePort.markRunning(it.id!!)
+                    RemoteContainerState.ABSENT -> containerPersistencePort.delete(it.id!!)
+                    RemoteContainerState.BUSY -> Unit
+                }
+            }
+    }
+
+    private fun <T> oneAtATime(
+        teamId: Long,
+        block: () -> T,
+    ): T {
+        if (!creatingTeams.add(teamId)) throw ContainerException.CreationInProgress
+        try {
+            return block()
+        } finally {
+            creatingTeams.remove(teamId)
+        }
+    }
+}
