@@ -18,4 +18,8 @@ sealed class ContainerException : UseCaseException() {
     data object DomainAlreadyExists : ContainerException()
 
     data object DomainNotFound : ContainerException()
+
+    data object QuotaExceeded : ContainerException()
+
+    data object CreationInProgress : ContainerException()
 }

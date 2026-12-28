@@ -24,5 +24,9 @@ object ContainerExceptionMapper {
                 ResponseEntity.badRequest().body(ContainerErrorCode.DOMAIN_ALREADY_EXISTS.toWrappedDto())
             is ContainerException.DomainNotFound ->
                 ResponseEntity.status(HttpStatus.NOT_FOUND).body(ContainerErrorCode.DOMAIN_NOT_FOUND.toWrappedDto())
+            is ContainerException.QuotaExceeded ->
+                ResponseEntity.status(HttpStatus.CONFLICT).body(ContainerErrorCode.CONTAINER_QUOTA_EXCEEDED.toWrappedDto())
+            is ContainerException.CreationInProgress ->
+                ResponseEntity.status(HttpStatus.CONFLICT).body(ContainerErrorCode.CONTAINER_CREATION_IN_PROGRESS.toWrappedDto())
         }
 }

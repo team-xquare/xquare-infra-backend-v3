@@ -27,9 +27,13 @@ import app.xquare.xquareinfra.application.container.ports.outbound.TeamPersisten
 import app.xquare.xquareinfra.application.global.exception.CommonException
 import app.xquare.xquareinfra.domain.container.Container
 import app.xquare.xquareinfra.domain.container.ContainerDomain
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 
 @Service
 @Transactional
@@ -39,12 +43,16 @@ class ContainerService(
     private val containerProvisionPort: ContainerProvisionPort,
     private val containerDomainPersistencePort: ContainerDomainPersistenceForContainerPort,
     private val containerDomainPort: ContainerDomainPort,
+    @Value("\${guest.max-per-team:3}")
+    private val maxContainersPerTeam: Int = 3,
 ) : CreateContainerUseCase,
     UpdateContainerSpecUseCase,
     AddContainerIpUseCase,
     ConnectContainerDomainUseCase,
     DisconnectContainerDomainUseCase,
     DeleteContainerUseCase {
+    private val creatingTeams = ConcurrentHashMap.newKeySet<Long>()
+
     override fun createContainer(command: CreateContainerCommand): CreateContainerResult {
         val team =
             teamPersistencePort.findById(command.teamId)
@@ -54,20 +62,49 @@ class ContainerService(
             throw CommonException.NotTeamMember
         }
 
-        val createdAt = Instant.now()
-        val vmid =
-            try {
-                containerProvisionPort.createContainer(team.id!!, command.name, command.spec, command.sshPublicKey)
-            } catch (e: ProxmoxException.NoAvailableNode) {
-                throw ContainerException.NoAvailableNode
-            } catch (e: ProxmoxException.TaskFailed) {
-                throw ContainerException.TaskFailed
-            } catch (e: ProxmoxException.TaskTimedOut) {
-                throw ContainerException.TaskTimedOut
+        return oneAtATime(team.id!!) {
+            if (containerPersistencePort.countByTeamId(team.id) >= maxContainersPerTeam) {
+                throw ContainerException.QuotaExceeded
             }
-        val savedContainer = containerPersistencePort.save(Container(team = team, vmid = vmid, createdAt = createdAt))
 
-        return CreateContainerResult(containerId = savedContainer.id!!)
+            val createdAt = Instant.now()
+            val vmid =
+                try {
+                    containerProvisionPort.createContainer(team.id!!, command.name, command.spec, command.sshPublicKey)
+                } catch (e: ProxmoxException.NoAvailableNode) {
+                    throw ContainerException.NoAvailableNode
+                } catch (e: ProxmoxException.TaskFailed) {
+                    throw ContainerException.TaskFailed
+                } catch (e: ProxmoxException.TaskTimedOut) {
+                    throw ContainerException.TaskTimedOut
+                }
+            val savedContainer = containerPersistencePort.save(Container(team = team, vmid = vmid, createdAt = createdAt))
+
+            CreateContainerResult(containerId = savedContainer.id!!)
+        }
+    }
+
+    private fun <T> oneAtATime(
+        teamId: Long,
+        block: () -> T,
+    ): T {
+        if (!creatingTeams.add(teamId)) throw ContainerException.CreationInProgress
+        var releasedAfterCommit = false
+        try {
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(
+                    object : TransactionSynchronization {
+                        override fun afterCompletion(status: Int) {
+                            creatingTeams.remove(teamId)
+                        }
+                    },
+                )
+                releasedAfterCommit = true
+            }
+            return block()
+        } finally {
+            if (!releasedAfterCommit) creatingTeams.remove(teamId)
+        }
     }
 
     override fun updateContainerSpec(command: UpdateContainerSpecCommand): UpdateContainerSpecResult {
