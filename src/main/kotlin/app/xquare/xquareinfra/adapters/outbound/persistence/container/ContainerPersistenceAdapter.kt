@@ -21,4 +21,6 @@ class ContainerPersistenceAdapter(
     }
 
     override fun delete(containerId: Long) = containerRepository.deleteById(containerId)
+
+    override fun countByTeamId(teamId: Long): Int = containerRepository.countByTeamId(teamId)
 }

@@ -17,4 +17,6 @@ class FakeContainerPersistencePort : ContainerPersistenceForContainerPort {
     override fun delete(containerId: Long) {
         saved.remove(containerId)
     }
+
+    override fun countByTeamId(teamId: Long): Int = saved.values.count { it.team.id == teamId }
 }
