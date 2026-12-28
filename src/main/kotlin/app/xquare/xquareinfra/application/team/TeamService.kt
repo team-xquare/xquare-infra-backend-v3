@@ -6,6 +6,7 @@ import app.xquare.xquareinfra.application.global.exception.CommonException
 import app.xquare.xquareinfra.application.team.ports.inbound.*
 import app.xquare.xquareinfra.application.team.ports.outbound.AddonPersistenceForTeamPort
 import app.xquare.xquareinfra.application.team.ports.outbound.ApplicationPersistenceForTeamPort
+import app.xquare.xquareinfra.application.team.ports.outbound.ContainerPersistenceForTeamPort
 import app.xquare.xquareinfra.application.team.ports.outbound.TeamPersistenceForTeamPort
 import app.xquare.xquareinfra.application.team.ports.outbound.UserPersistenceForTeamPort
 import app.xquare.xquareinfra.domain.application.ApplicationStatus
@@ -26,6 +27,7 @@ class TeamService(
     private val applicationPersistencePort: ApplicationPersistenceForTeamPort,
     private val applicationConfigurationPublishPort: ApplicationConfigurationPublishPort,
     private val addonPersistencePort: AddonPersistenceForTeamPort,
+    private val containerPersistencePort: ContainerPersistenceForTeamPort,
 ) : CreateTeamUseCase,
     ListUserTeamsUseCase,
     GetTeamUseCase,
@@ -164,6 +166,7 @@ class TeamService(
     override fun deleteTeam(command: DeleteTeamCommand): DeleteTeamResult {
         val team = teamPersistencePort.findById(command.teamId) ?: throw CommonException.TeamNotFound
         if (!team.isAdmin(command.user)) throw TeamException.NotTeamAdmin
+        if (containerPersistencePort.countByTeamId(command.teamId) > 0) throw TeamException.TeamHasContainers
 
         applicationPersistencePort.deleteByTeamId(command.teamId)
         teamPersistencePort.delete(command.teamId)
