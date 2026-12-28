@@ -11,6 +11,8 @@ sealed class CommonException : UseCaseException() {
 
     data object AddonNotFound : CommonException()
 
+    data object ContainerNotFound : CommonException()
+
     data object NoticeNotFound : CommonException()
 
     data object NotTeamMember : CommonException()
