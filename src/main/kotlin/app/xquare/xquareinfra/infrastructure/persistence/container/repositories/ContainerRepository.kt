@@ -5,4 +5,6 @@ import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
 
 @Repository
-interface ContainerRepository : JpaRepository<ContainerPersistenceEntity, Long>
+interface ContainerRepository : JpaRepository<ContainerPersistenceEntity, Long> {
+    fun countByTeamId(teamId: Long): Int
+}

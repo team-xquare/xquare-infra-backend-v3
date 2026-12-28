@@ -7,6 +7,7 @@ import java.time.Instant
 class FakeContainerProvisionPort : ContainerProvisionPort {
     var failure: Exception? = null
     lateinit var createRequestedAt: Instant
+    var onCreate: () -> Unit = {}
 
     override fun createContainer(
         teamId: Long,
@@ -16,6 +17,7 @@ class FakeContainerProvisionPort : ContainerProvisionPort {
     ): Int {
         createRequestedAt = Instant.now()
         Thread.sleep(5)
+        onCreate()
         failure?.let { throw it }
         return 100
     }

@@ -14,5 +14,9 @@ object ContainerExceptionMapper {
                 ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(ContainerErrorCode.PROXMOX_TASK_FAILED.toWrappedDto())
             is ContainerException.TaskTimedOut ->
                 ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT).body(ContainerErrorCode.PROXMOX_TASK_TIMED_OUT.toWrappedDto())
+            is ContainerException.QuotaExceeded ->
+                ResponseEntity.status(HttpStatus.CONFLICT).body(ContainerErrorCode.CONTAINER_QUOTA_EXCEEDED.toWrappedDto())
+            is ContainerException.CreationInProgress ->
+                ResponseEntity.status(HttpStatus.CONFLICT).body(ContainerErrorCode.CONTAINER_CREATION_IN_PROGRESS.toWrappedDto())
         }
 }
