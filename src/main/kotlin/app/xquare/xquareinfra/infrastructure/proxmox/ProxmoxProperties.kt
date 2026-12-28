@@ -11,6 +11,10 @@ data class ProxmoxProperties(
     val templateStorage: String = "local",
     val diskStorage: String = "local-lvm",
     val bridge: String = "vmbr0",
+    val gateway: String = "",
+    val subnetPrefix: Int = 0,
+    val ipRangeStart: String = "",
+    val ipRangeEnd: String = "",
     val taskPollIntervalMillis: Long = 1_000,
     val taskTimeoutMillis: Long = 60_000,
 )

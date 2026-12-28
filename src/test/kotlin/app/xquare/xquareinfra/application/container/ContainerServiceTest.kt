@@ -1,12 +1,14 @@
 package app.xquare.xquareinfra.application.container
 
-import app.xquare.xquareinfra.adapters.outbound.proxmox.ProxmoxException
 import app.xquare.xquareinfra.application.container.ports.inbound.CreateContainerCommand
 import app.xquare.xquareinfra.application.container.ports.inbound.DeleteContainerCommand
+import app.xquare.xquareinfra.application.container.ports.outbound.RemoteContainerState
+import app.xquare.xquareinfra.application.global.exception.CommonException
 import app.xquare.xquareinfra.domain.container.ContainerCpu
 import app.xquare.xquareinfra.domain.container.ContainerMemory
 import app.xquare.xquareinfra.domain.container.ContainerOs
 import app.xquare.xquareinfra.domain.container.ContainerSpec
+import app.xquare.xquareinfra.domain.container.ContainerStatus
 import app.xquare.xquareinfra.domain.container.ContainerStorage
 import app.xquare.xquareinfra.domain.container.ContainerSwap
 import app.xquare.xquareinfra.domain.user.User
@@ -14,8 +16,6 @@ import app.xquare.xquareinfra.domain.user.UserRole
 import app.xquare.xquareinfra.testFixtures.FakeContainerPersistencePort
 import app.xquare.xquareinfra.testFixtures.FakeContainerProvisionPort
 import app.xquare.xquareinfra.testFixtures.FakeTeamPersistencePort
-import org.springframework.transaction.support.TransactionSynchronization
-import org.springframework.transaction.support.TransactionSynchronizationManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -44,46 +44,200 @@ class ContainerServiceTest {
             sshPublicKey = "ssh-ed25519 AAAA",
         )
 
-    @Test
-    fun `생성 시각은 Proxmox 에 생성을 요청하기 전 시각이다`() {
-        val containerId = service.createContainer(createCommand).containerId
+    private fun create() = service.createContainer(createCommand).containerId
 
-        assertTrue(containers.saved.getValue(containerId).createdAt <= provision.createRequestedAt)
+    @Test
+    fun `Proxmox 에 요청하기 전에 생성 중 상태로 기록한다`() {
+        var recorded: List<ContainerStatus> = emptyList()
+        provision.onCreate = { recorded = containers.saved.values.map { it.status } }
+
+        val containerId = create()
+
+        assertEquals(listOf(ContainerStatus.CREATING), recorded)
+        assertEquals(ContainerStatus.RUNNING, containers.saved.getValue(containerId).status)
+        assertEquals(containers.saved.getValue(containerId).tag, provision.tags.single())
     }
 
     @Test
-    fun `생성 작업이 실패하면 컨테이너를 저장하지 않는다`() {
-        provision.failure = ProxmoxException.TaskFailed()
+    fun `팀 멤버가 아니면 Proxmox 를 부르지 않고 거절한다`() {
+        val outsider = admin.copy(id = 99, role = UserRole.MEMBER)
 
-        assertFailsWith<ContainerException.TaskFailed> { service.createContainer(createCommand) }
+        assertFailsWith<CommonException.NotTeamMember> { service.createContainer(createCommand.copy(user = outsider)) }
+        assertTrue(provision.tags.isEmpty())
         assertTrue(containers.saved.isEmpty())
     }
 
     @Test
-    fun `생성 작업이 시간 초과되면 컨테이너를 저장하지 않는다`() {
-        provision.failure = ProxmoxException.TaskTimedOut()
+    fun `Proxmox 가 요청을 거절하면 기록을 지운다`() {
+        provision.createFailure = ContainerException.ProxmoxError
 
-        assertFailsWith<ContainerException.TaskTimedOut> { service.createContainer(createCommand) }
+        assertFailsWith<ContainerException.ProxmoxError> { create() }
+        assertTrue(containers.saved.isEmpty())
+    }
+
+    @Test
+    fun `만들 노드가 없으면 기록을 지운다`() {
+        provision.createFailure = ContainerException.NoAvailableNode
+
+        assertFailsWith<ContainerException.NoAvailableNode> { create() }
+        assertTrue(containers.saved.isEmpty())
+    }
+
+    @Test
+    fun `요청의 응답을 못 받으면 기록을 남긴다`() {
+        provision.createFailure = ContainerException.ProxmoxUnavailable
+
+        assertFailsWith<ContainerException.ProxmoxUnavailable> { create() }
+        assertEquals(
+            ContainerStatus.CREATING,
+            containers.saved.values
+                .single()
+                .status,
+        )
+    }
+
+    @Test
+    fun `생성 작업이 실패하면 기록을 지운다`() {
+        provision.awaitFailure = ContainerException.TaskFailed
+
+        assertFailsWith<ContainerException.TaskFailed> { create() }
+        assertTrue(containers.saved.isEmpty())
+    }
+
+    @Test
+    fun `생성 작업이 시간 초과되면 생성 중으로 남긴다`() {
+        provision.awaitFailure = ContainerException.TaskTimedOut
+
+        assertFailsWith<ContainerException.TaskTimedOut> { create() }
+        assertEquals(
+            ContainerStatus.CREATING,
+            containers.saved.values
+                .single()
+                .status,
+        )
+    }
+
+    @Test
+    fun `남아 있는 생성 중 기록도 개수 제한에 포함한다`() {
+        provision.awaitFailure = ContainerException.TaskTimedOut
+        provision.remoteState = RemoteContainerState.BUSY
+        repeat(3) { assertFailsWith<ContainerException.TaskTimedOut> { create() } }
+
+        assertFailsWith<ContainerException.QuotaExceeded> { create() }
+        assertEquals(3, provision.tags.size)
+    }
+
+    @Test
+    fun `Proxmox 에 없는 생성 중 기록은 다음 생성 때 지운다`() {
+        provision.awaitFailure = ContainerException.TaskTimedOut
+        assertFailsWith<ContainerException.TaskTimedOut> { create() }
+        provision.awaitFailure = null
+        provision.remoteState = RemoteContainerState.ABSENT
+
+        val containerId = create()
+
+        assertEquals(setOf(containerId), containers.saved.keys)
+    }
+
+    @Test
+    fun `Proxmox 에 만들어진 생성 중 기록은 다음 생성 때 사용 중으로 바꾼다`() {
+        provision.awaitFailure = ContainerException.TaskTimedOut
+        assertFailsWith<ContainerException.TaskTimedOut> { create() }
+        provision.awaitFailure = null
+        provision.remoteState = RemoteContainerState.PRESENT
+
+        create()
+
+        assertEquals(List(2) { ContainerStatus.RUNNING }, containers.saved.values.map { it.status })
+    }
+
+    @Test
+    fun `이미 기록한 VMID 와 IP 는 할당에서 제외하도록 넘긴다`() {
+        create()
+        create()
+
+        assertEquals(
+            containers.saved.values
+                .first()
+                .vmid,
+            provision.reserved.single().vmid,
+        )
+        assertEquals(
+            containers.saved.values
+                .first()
+                .ipAddress,
+            provision.reserved.single().ipAddress,
+        )
+    }
+
+    private fun delete(
+        containerId: Long,
+        user: User = admin,
+    ) = service.deleteContainer(DeleteContainerCommand(user, containerId))
+
+    @Test
+    fun `삭제는 기록한 VMID 와 태그로 요청한다`() {
+        val containerId = create()
+        val container = containers.saved.getValue(containerId)
+
+        delete(containerId)
+
+        assertEquals(listOf(container.vmid to container.tag), provision.deleted)
         assertTrue(containers.saved.isEmpty())
     }
 
     @Test
     fun `삭제 작업이 실패하면 컨테이너를 남긴다`() {
-        val containerId = service.createContainer(createCommand).containerId
-        provision.failure = ProxmoxException.TaskFailed()
+        val containerId = create()
+        provision.deleteFailure = ContainerException.TaskFailed
 
-        assertFailsWith<ContainerException.TaskFailed> { service.deleteContainer(DeleteContainerCommand(admin, containerId)) }
+        assertFailsWith<ContainerException.TaskFailed> { delete(containerId) }
         assertEquals(1, containers.saved.size)
     }
 
     @Test
-    fun `팀의 컨테이너가 세 개면 Proxmox 를 부르지 않고 거절한다`() {
-        repeat(3) { service.createContainer(createCommand) }
-        val requestedAt = provision.createRequestedAt
+    fun `팀 멤버가 아니면 삭제를 요청하지 않는다`() {
+        val containerId = create()
 
-        assertFailsWith<ContainerException.QuotaExceeded> { service.createContainer(createCommand) }
+        assertFailsWith<CommonException.NotTeamMember> { delete(containerId, admin.copy(id = 99, role = UserRole.MEMBER)) }
+        assertTrue(provision.deleted.isEmpty())
+    }
+
+    @Test
+    fun `삭제 중인 컨테이너의 삭제를 다시 요청하면 거절한다`() {
+        val containerId = create()
+        var second: Throwable? = null
+        provision.onDelete = {
+            provision.onDelete = {}
+            second = runCatching { delete(containerId) }.exceptionOrNull()
+        }
+
+        delete(containerId)
+
+        assertEquals(ContainerException.ContainerBusy, second)
+        assertEquals(1, provision.deleted.size)
+    }
+
+    @Test
+    fun `생성 요청이 진행 중인 컨테이너는 삭제할 수 없다`() {
+        var deletion: Throwable? = null
+        provision.onCreate = {
+            deletion = runCatching { delete(containers.saved.keys.single()) }.exceptionOrNull()
+        }
+
+        create()
+
+        assertEquals(ContainerException.ContainerBusy, deletion)
+        assertTrue(provision.deleted.isEmpty())
+    }
+
+    @Test
+    fun `팀의 컨테이너가 세 개면 Proxmox 를 부르지 않고 거절한다`() {
+        repeat(3) { create() }
+
+        assertFailsWith<ContainerException.QuotaExceeded> { create() }
         assertEquals(3, containers.saved.size)
-        assertEquals(requestedAt, provision.createRequestedAt)
+        assertEquals(3, provision.tags.size)
     }
 
     @Test
@@ -91,10 +245,10 @@ class ContainerServiceTest {
         var second: Throwable? = null
         provision.onCreate = {
             provision.onCreate = {}
-            second = runCatching { service.createContainer(createCommand) }.exceptionOrNull()
+            second = runCatching { create() }.exceptionOrNull()
         }
 
-        service.createContainer(createCommand)
+        create()
 
         assertEquals(ContainerException.CreationInProgress, second)
         assertEquals(1, containers.saved.size)
@@ -102,33 +256,12 @@ class ContainerServiceTest {
 
     @Test
     fun `생성에 실패한 뒤에는 다시 생성할 수 있다`() {
-        provision.failure = ProxmoxException.TaskFailed()
-        assertFailsWith<ContainerException.TaskFailed> { service.createContainer(createCommand) }
-        provision.failure = null
+        provision.awaitFailure = ContainerException.TaskFailed
+        assertFailsWith<ContainerException.TaskFailed> { create() }
+        provision.awaitFailure = null
 
-        service.createContainer(createCommand)
+        create()
 
         assertEquals(1, containers.saved.size)
-    }
-
-    @Test
-    fun `트랜잭션 안에서는 커밋이 끝날 때까지 같은 팀의 생성을 막는다`() {
-        TransactionSynchronizationManager.initSynchronization()
-        try {
-            service.createContainer(createCommand)
-            assertFailsWith<ContainerException.CreationInProgress> { service.createContainer(createCommand) }
-
-            TransactionSynchronizationManager.getSynchronizations().forEach {
-                it.afterCompletion(TransactionSynchronization.STATUS_COMMITTED)
-            }
-            TransactionSynchronizationManager.clearSynchronization()
-
-            service.createContainer(createCommand)
-            assertEquals(2, containers.saved.size)
-        } finally {
-            if (TransactionSynchronizationManager.isSynchronizationActive()) {
-                TransactionSynchronizationManager.clearSynchronization()
-            }
-        }
     }
 }
