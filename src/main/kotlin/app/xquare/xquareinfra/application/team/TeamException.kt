@@ -6,4 +6,6 @@ sealed class TeamException : UseCaseException() {
     data object TeamNameAlreadyExists : TeamException()
 
     data object NotTeamAdmin : TeamException()
+
+    data object TeamHasContainers : TeamException()
 }

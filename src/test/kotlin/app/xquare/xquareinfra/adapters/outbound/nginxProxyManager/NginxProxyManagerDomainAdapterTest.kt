@@ -1,7 +1,9 @@
 package app.xquare.xquareinfra.adapters.outbound.nginxProxyManager
 
+import app.xquare.xquareinfra.application.container.ContainerException
+import app.xquare.xquareinfra.infrastructure.nginxProxyManager.NginxProxyManagerClient
+import app.xquare.xquareinfra.infrastructure.nginxProxyManager.NginxProxyManagerProperties
 import com.sun.net.httpserver.HttpServer
-import feign.FeignException
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
@@ -16,6 +18,8 @@ import kotlin.test.assertFailsWith
 private object FakeNginxProxyManager {
     var deleteStatus = 200
     var createdHost = ""
+    var createStatus = 201
+    var tokenStatus = 200
 
     val url: String by lazy { start() }
 
@@ -25,11 +29,12 @@ private object FakeNginxProxyManager {
             val request = exchange.requestBody.readBytes().decodeToString()
             val (status, body) =
                 when {
-                    exchange.requestURI.path == "/api/tokens" -> 200 to """{"token":"t"}"""
+                    exchange.requestURI.path == "/api/tokens" -> tokenStatus to """{"token":"t"}"""
+                    exchange.requestMethod == "GET" -> 200 to """[{"id":5,"domain_names":["app.test.local"]}]"""
                     exchange.requestMethod == "DELETE" -> deleteStatus to "true"
                     else -> {
                         createdHost = request
-                        201 to """{"id":7}"""
+                        createStatus to if (createStatus == 201) """{"id":7}""" else """{"error":{"message":"app.test.local is already in use"}}"""
                     }
                 }
             val bytes = body.toByteArray()
@@ -48,9 +53,14 @@ class NginxProxyManagerDomainAdapterTest {
     @Autowired
     lateinit var adapter: NginxProxyManagerDomainAdapter
 
+    @Autowired
+    lateinit var client: NginxProxyManagerClient
+
     @BeforeTest
     fun reset() {
         FakeNginxProxyManager.deleteStatus = 200
+        FakeNginxProxyManager.createStatus = 201
+        FakeNginxProxyManager.tokenStatus = 200
     }
 
     @Test
@@ -74,7 +84,38 @@ class NginxProxyManagerDomainAdapterTest {
     fun `그 밖의 해제 실패는 예외를 던진다`() {
         FakeNginxProxyManager.deleteStatus = 500
 
-        assertFailsWith<FeignException> { adapter.disconnectDomain(7) }
+        assertFailsWith<ContainerException.DomainError> { adapter.disconnectDomain(7) }
+    }
+
+    @Test
+    fun `토큰 발급이 404 면 해제를 성공으로 보지 않는다`() {
+        FakeNginxProxyManager.tokenStatus = 404
+
+        assertFailsWith<ContainerException.DomainError> { adapter.disconnectDomain(7) }
+    }
+
+    @Test
+    fun `이미 쓰는 도메인이면 DomainAlreadyExists 를 던진다`() {
+        FakeNginxProxyManager.createStatus = 400
+
+        assertFailsWith<ContainerException.DomainAlreadyExists> { adapter.connectDomain("app", "10.0.0.5", 3000) }
+    }
+
+    @Test
+    fun `도메인 이름으로 프록시 호스트를 찾는다`() {
+        assertEquals(5, adapter.findProxyHostId("app"))
+        assertEquals(null, adapter.findProxyHostId("other"))
+    }
+
+    @Test
+    fun `인증서가 설정되지 않으면 연결하지 않는다`() {
+        val unconfigured =
+            NginxProxyManagerDomainAdapter(
+                client,
+                NginxProxyManagerProperties(url = "", identity = "a", secret = "b", baseDomain = "test.local"),
+            )
+
+        assertFailsWith<ContainerException.DomainUnavailable> { unconfigured.connectDomain("app", "10.0.0.5", 3000) }
     }
 
     companion object {

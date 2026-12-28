@@ -7,7 +7,7 @@ interface ContainerDomainPersistenceForContainerPort {
 
     fun findAllByContainerId(containerId: Long): List<ContainerDomain>
 
-    fun existsBySubdomain(subdomain: String): Boolean
+    fun findBySubdomain(subdomain: String): ContainerDomain?
 
     fun save(containerDomain: ContainerDomain): ContainerDomain
 

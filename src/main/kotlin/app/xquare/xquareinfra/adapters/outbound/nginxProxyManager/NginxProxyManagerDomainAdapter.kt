@@ -1,5 +1,6 @@
 package app.xquare.xquareinfra.adapters.outbound.nginxProxyManager
 
+import app.xquare.xquareinfra.application.container.ContainerException
 import app.xquare.xquareinfra.application.container.ports.outbound.ContainerDomainPort
 import app.xquare.xquareinfra.infrastructure.nginxProxyManager.NginxProxyManagerClient
 import app.xquare.xquareinfra.infrastructure.nginxProxyManager.NginxProxyManagerProperties
@@ -17,30 +18,68 @@ class NginxProxyManagerDomainAdapter(
         subdomain: String,
         ip: String,
         port: Int,
-    ): Long =
-        nginxProxyManagerClient
-            .createProxyHost(
-                authorization = createAuthorization(),
-                request =
-                    NginxProxyManagerCreateProxyHostRequest(
-                        domainNames = listOf("$subdomain.${nginxProxyManagerProperties.baseDomain}"),
-                        forwardHost = ip,
-                        forwardPort = port,
-                        certificateId = nginxProxyManagerProperties.certificateId,
-                        sslForced = nginxProxyManagerProperties.certificateId > 0,
-                    ),
-            ).id
+    ): Long {
+        requireConfigured(nginxProxyManagerProperties.baseDomain.isNotBlank() && nginxProxyManagerProperties.certificateId > 0)
 
-    override fun disconnectDomain(proxyHostId: Long) {
-        try {
-            nginxProxyManagerClient.deleteProxyHost(
-                authorization = createAuthorization(),
-                proxyHostId = proxyHostId,
-            )
-        } catch (e: FeignException.NotFound) {
-            return
+        return translatingErrors {
+            nginxProxyManagerClient
+                .createProxyHost(
+                    authorization = createAuthorization(),
+                    request =
+                        NginxProxyManagerCreateProxyHostRequest(
+                            domainNames = listOf(domainName(subdomain)),
+                            forwardHost = ip,
+                            forwardPort = port,
+                            certificateId = nginxProxyManagerProperties.certificateId,
+                            sslForced = true,
+                        ),
+                ).id
         }
     }
+
+    override fun findProxyHostId(subdomain: String): Long? {
+        requireConfigured(nginxProxyManagerProperties.baseDomain.isNotBlank())
+
+        return translatingErrors {
+            nginxProxyManagerClient
+                .getProxyHosts(createAuthorization())
+                .find { domainName(subdomain) in it.domainNames }
+                ?.id
+        }
+    }
+
+    override fun disconnectDomain(proxyHostId: Long) {
+        requireConfigured()
+
+        translatingErrors {
+            val authorization = createAuthorization()
+            try {
+                nginxProxyManagerClient.deleteProxyHost(authorization = authorization, proxyHostId = proxyHostId)
+            } catch (e: FeignException.NotFound) {
+                Unit
+            }
+        }
+    }
+
+    private fun domainName(subdomain: String): String = "$subdomain.${nginxProxyManagerProperties.baseDomain}"
+
+    private fun requireConfigured(extra: Boolean = true) {
+        val configured =
+            nginxProxyManagerProperties.identity.isNotBlank() && nginxProxyManagerProperties.secret.isNotBlank()
+
+        if (!configured || !extra) throw ContainerException.DomainUnavailable
+    }
+
+    private fun <T> translatingErrors(block: () -> T): T =
+        try {
+            block()
+        } catch (e: FeignException) {
+            throw when {
+                e.status() == 400 && "in use" in e.contentUTF8() -> ContainerException.DomainAlreadyExists
+                e.status() > 0 -> ContainerException.DomainError
+                else -> ContainerException.DomainUnavailable
+            }
+        }
 
     private fun createAuthorization(): String {
         val token =

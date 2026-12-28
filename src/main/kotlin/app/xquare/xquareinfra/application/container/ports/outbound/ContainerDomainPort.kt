@@ -7,5 +7,7 @@ interface ContainerDomainPort {
         port: Int,
     ): Long
 
+    fun findProxyHostId(subdomain: String): Long?
+
     fun disconnectDomain(proxyHostId: Long)
 }

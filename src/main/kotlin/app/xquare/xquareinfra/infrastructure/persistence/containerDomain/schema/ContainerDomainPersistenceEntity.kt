@@ -24,6 +24,6 @@ data class ContainerDomainPersistenceEntity(
     val subdomain: String,
     @Column(nullable = false)
     val port: Int,
-    @Column(nullable = false)
-    val proxyHostId: Long,
+    @Column
+    val proxyHostId: Long? = null,
 )

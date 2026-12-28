@@ -5,5 +5,5 @@ data class ContainerDomain(
     val container: Container,
     val subdomain: String,
     val port: Int,
-    val proxyHostId: Long,
+    val proxyHostId: Long? = null,
 )

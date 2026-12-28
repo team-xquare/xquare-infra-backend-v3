@@ -8,5 +8,5 @@ import org.springframework.stereotype.Repository
 interface ContainerDomainRepository : JpaRepository<ContainerDomainPersistenceEntity, Long> {
     fun findAllByContainerId(containerId: Long): List<ContainerDomainPersistenceEntity>
 
-    fun existsBySubdomain(subdomain: String): Boolean
+    fun findBySubdomain(subdomain: String): ContainerDomainPersistenceEntity?
 }

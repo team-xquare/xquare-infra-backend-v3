@@ -6,8 +6,7 @@ import app.xquare.xquareinfra.domain.container.ContainerDomain
 
 class FakeContainerDomainPersistencePort : ContainerDomainPersistenceForContainerPort {
     val saved = mutableMapOf<Long, ContainerDomain>()
-
-    var saveFailure: Exception? = null
+    private var sequence = 1L
 
     fun add(container: Container) {
         save(ContainerDomain(container = container, subdomain = "app", port = 80, proxyHostId = 7))
@@ -17,11 +16,10 @@ class FakeContainerDomainPersistencePort : ContainerDomainPersistenceForContaine
 
     override fun findAllByContainerId(containerId: Long): List<ContainerDomain> = saved.values.filter { it.container.id == containerId }
 
-    override fun existsBySubdomain(subdomain: String): Boolean = saved.values.any { it.subdomain == subdomain }
+    override fun findBySubdomain(subdomain: String): ContainerDomain? = saved.values.find { it.subdomain == subdomain }
 
     override fun save(containerDomain: ContainerDomain): ContainerDomain {
-        saveFailure?.let { throw it }
-        val withId = containerDomain.copy(id = saved.size + 1L)
+        val withId = containerDomain.copy(id = containerDomain.id ?: sequence++)
         saved[withId.id!!] = withId
         return withId
     }
