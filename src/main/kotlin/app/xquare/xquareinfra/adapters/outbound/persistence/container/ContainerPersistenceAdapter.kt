@@ -16,4 +16,6 @@ class ContainerPersistenceAdapter(
         val saved = containerRepository.save(entity)
         return saved.toDomain()
     }
+
+    override fun countByTeamId(teamId: Long): Int = containerRepository.countByTeamId(teamId)
 }

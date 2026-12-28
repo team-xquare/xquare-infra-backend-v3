@@ -11,4 +11,6 @@ class FakeContainerPersistencePort : ContainerPersistenceForContainerPort {
         saved[withId.id!!] = withId
         return withId
     }
+
+    override fun countByTeamId(teamId: Long): Int = saved.values.count { it.team.id == teamId }
 }
