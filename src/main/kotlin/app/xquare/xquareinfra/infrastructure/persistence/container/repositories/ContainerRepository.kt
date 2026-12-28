@@ -7,4 +7,6 @@ import org.springframework.stereotype.Repository
 @Repository
 interface ContainerRepository : JpaRepository<ContainerPersistenceEntity, Long> {
     fun countByTeamId(teamId: Long): Int
+
+    fun findByTeamId(teamId: Long): List<ContainerPersistenceEntity>
 }

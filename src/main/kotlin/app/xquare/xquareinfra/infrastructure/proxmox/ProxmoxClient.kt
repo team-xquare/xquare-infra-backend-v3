@@ -4,6 +4,7 @@ import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxCreateContainer
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxNode
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxResponse
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxTaskStatus
+import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxTemplate
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxUpdateContainerConfigRequest
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxVersion
 import app.xquare.xquareinfra.infrastructure.proxmox.dtos.ProxmoxVm
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
+import org.springframework.web.bind.annotation.RequestParam
 
 @FeignClient(
     name = "proxmoxClient",
@@ -42,12 +44,32 @@ interface ProxmoxClient {
         @RequestHeader("Authorization") authorization: String,
     ): ProxmoxResponse<Int>
 
+    @GetMapping("/api2/json/cluster/nextid")
+    fun checkVmid(
+        @RequestHeader("Authorization") authorization: String,
+        @RequestParam("vmid") vmid: Int,
+    ): ProxmoxResponse<String>
+
+    @GetMapping("/api2/json/nodes/{node}/storage/{storage}/content?content=vztmpl")
+    fun getTemplates(
+        @RequestHeader("Authorization") authorization: String,
+        @PathVariable node: String,
+        @PathVariable storage: String,
+    ): ProxmoxResponse<List<ProxmoxTemplate>>
+
     @PostMapping("/api2/json/nodes/{node}/lxc")
     fun createContainer(
         @RequestHeader("Authorization") authorization: String,
         @PathVariable node: String,
         @RequestBody request: ProxmoxCreateContainerRequest,
     ): ProxmoxResponse<String>
+
+    @GetMapping("/api2/json/nodes/{node}/lxc/{vmid}/config")
+    fun getContainerConfig(
+        @RequestHeader("Authorization") authorization: String,
+        @PathVariable node: String,
+        @PathVariable vmid: Int,
+    ): ProxmoxResponse<Map<String, Any>>
 
     @GetMapping("/api2/json/nodes/{node}/tasks/{upid}/status")
     fun getTaskStatus(
@@ -62,13 +84,6 @@ interface ProxmoxClient {
         @PathVariable node: String,
         @PathVariable vmid: Int,
     ): ProxmoxResponse<String>
-
-    @GetMapping("/api2/json/nodes/{node}/lxc/{vmid}/config")
-    fun getContainerConfig(
-        @RequestHeader("Authorization") authorization: String,
-        @PathVariable node: String,
-        @PathVariable vmid: Int,
-    ): ProxmoxResponse<Map<String, Any>>
 
     @PutMapping("/api2/json/nodes/{node}/lxc/{vmid}/config")
     fun updateContainerConfig(
