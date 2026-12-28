@@ -11,5 +11,7 @@ object TeamExceptionMapper {
                 ResponseEntity.badRequest().body(TeamErrorCode.TEAM_ALREADY_EXISTS.toWrappedDto())
             is TeamException.NotTeamAdmin ->
                 ResponseEntity.status(403).body(TeamErrorCode.INVALID_ACCESS.toWrappedDto())
+            is TeamException.TeamHasContainers ->
+                ResponseEntity.status(409).body(TeamErrorCode.TEAM_HAS_CONTAINERS.toWrappedDto())
         }
 }
