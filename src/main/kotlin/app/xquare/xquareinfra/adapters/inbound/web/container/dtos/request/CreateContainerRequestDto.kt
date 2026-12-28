@@ -20,5 +20,8 @@ data class CreateContainerRequestDto(
     val swap: ContainerSwapDto,
     val storage: ContainerStorageDto,
     @field:NotBlank
+    @field:Pattern(
+        regexp = "^(ssh-(rsa|ed25519)|ecdsa-sha2-nistp(256|384|521)|sk-[a-z0-9@.-]+) [A-Za-z0-9+/]+={0,3}( [^\\r\\n]*)?\\r?\\n?$",
+    )
     val sshPublicKey: String,
 )

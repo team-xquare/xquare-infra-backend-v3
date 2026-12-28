@@ -39,6 +39,8 @@ spring:
       add-mappings: false
   jackson:
     default-property-inclusion: non_null
+    deserialization:
+      fail-on-numbers-for-enums: true
 
   datasource:
     url: ${MYSQL_URL:jdbc:mysql://localhost:3306/xquare-infra}
@@ -53,6 +55,8 @@ spring:
     properties:
       hibernate:
         format_sql: true
+        connection:
+          handling_mode: DELAYED_ACQUISITION_AND_RELEASE_AFTER_TRANSACTION
     database-platform: org.hibernate.dialect.MySQL8Dialect
 
   mail:
@@ -93,13 +97,17 @@ vault:
   mount: ${VAULT_MOUNT}
 
 proxmox:
-  url: ${PROXMOX_URL:}
-  token-id: ${PROXMOX_TOKEN_ID}
-  token-secret: ${PROXMOX_TOKEN_SECRET}
+  url: ${PROXMOX_URL:https://proxmox.invalid}
+  token-id: ${PROXMOX_TOKEN_ID:}
+  token-secret: ${PROXMOX_TOKEN_SECRET:}
   ca-cert: ${PROXMOX_CA_CERT:}
   template-storage: ${PROXMOX_TEMPLATE_STORAGE:local}
   disk-storage: ${PROXMOX_DISK_STORAGE:local-lvm}
   bridge: ${PROXMOX_BRIDGE:vmbr0}
+  gateway: ${PROXMOX_GATEWAY:}
+  subnet-prefix: ${PROXMOX_SUBNET_PREFIX:0}
+  ip-range-start: ${PROXMOX_IP_RANGE_START:}
+  ip-range-end: ${PROXMOX_IP_RANGE_END:}
 
 swagger:
   user: ${SWAGGER_USER}
