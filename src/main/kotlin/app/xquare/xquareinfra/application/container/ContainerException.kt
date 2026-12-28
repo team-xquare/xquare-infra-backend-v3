@@ -12,4 +12,8 @@ sealed class ContainerException : UseCaseException() {
     data object NotFoundInProxmox : ContainerException()
 
     data object IpLimitExceeded : ContainerException()
+
+    data object QuotaExceeded : ContainerException()
+
+    data object CreationInProgress : ContainerException()
 }

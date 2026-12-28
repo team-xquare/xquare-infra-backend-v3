@@ -18,5 +18,9 @@ object ContainerExceptionMapper {
                 ResponseEntity.status(HttpStatus.NOT_FOUND).body(ContainerErrorCode.CONTAINER_NOT_FOUND_IN_PROXMOX.toWrappedDto())
             is ContainerException.IpLimitExceeded ->
                 ResponseEntity.badRequest().body(ContainerErrorCode.IP_LIMIT_EXCEEDED.toWrappedDto())
+            is ContainerException.QuotaExceeded ->
+                ResponseEntity.status(HttpStatus.CONFLICT).body(ContainerErrorCode.CONTAINER_QUOTA_EXCEEDED.toWrappedDto())
+            is ContainerException.CreationInProgress ->
+                ResponseEntity.status(HttpStatus.CONFLICT).body(ContainerErrorCode.CONTAINER_CREATION_IN_PROGRESS.toWrappedDto())
         }
 }

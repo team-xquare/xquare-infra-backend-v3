@@ -8,4 +8,6 @@ interface ContainerPersistenceForContainerPort {
     fun save(container: Container): Container
 
     fun delete(containerId: Long)
+
+    fun countByTeamId(teamId: Long): Int
 }

@@ -14,6 +14,8 @@ import app.xquare.xquareinfra.domain.user.UserRole
 import app.xquare.xquareinfra.testFixtures.FakeContainerPersistencePort
 import app.xquare.xquareinfra.testFixtures.FakeContainerProvisionPort
 import app.xquare.xquareinfra.testFixtures.FakeTeamPersistencePort
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -72,5 +74,61 @@ class ContainerServiceTest {
 
         assertFailsWith<ContainerException.TaskFailed> { service.deleteContainer(DeleteContainerCommand(admin, containerId)) }
         assertEquals(1, containers.saved.size)
+    }
+
+    @Test
+    fun `팀의 컨테이너가 세 개면 Proxmox 를 부르지 않고 거절한다`() {
+        repeat(3) { service.createContainer(createCommand) }
+        val requestedAt = provision.createRequestedAt
+
+        assertFailsWith<ContainerException.QuotaExceeded> { service.createContainer(createCommand) }
+        assertEquals(3, containers.saved.size)
+        assertEquals(requestedAt, provision.createRequestedAt)
+    }
+
+    @Test
+    fun `같은 팀의 생성이 진행 중이면 새 생성을 거절한다`() {
+        var second: Throwable? = null
+        provision.onCreate = {
+            provision.onCreate = {}
+            second = runCatching { service.createContainer(createCommand) }.exceptionOrNull()
+        }
+
+        service.createContainer(createCommand)
+
+        assertEquals(ContainerException.CreationInProgress, second)
+        assertEquals(1, containers.saved.size)
+    }
+
+    @Test
+    fun `생성에 실패한 뒤에는 다시 생성할 수 있다`() {
+        provision.failure = ProxmoxException.TaskFailed()
+        assertFailsWith<ContainerException.TaskFailed> { service.createContainer(createCommand) }
+        provision.failure = null
+
+        service.createContainer(createCommand)
+
+        assertEquals(1, containers.saved.size)
+    }
+
+    @Test
+    fun `트랜잭션 안에서는 커밋이 끝날 때까지 같은 팀의 생성을 막는다`() {
+        TransactionSynchronizationManager.initSynchronization()
+        try {
+            service.createContainer(createCommand)
+            assertFailsWith<ContainerException.CreationInProgress> { service.createContainer(createCommand) }
+
+            TransactionSynchronizationManager.getSynchronizations().forEach {
+                it.afterCompletion(TransactionSynchronization.STATUS_COMMITTED)
+            }
+            TransactionSynchronizationManager.clearSynchronization()
+
+            service.createContainer(createCommand)
+            assertEquals(2, containers.saved.size)
+        } finally {
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.clearSynchronization()
+            }
+        }
     }
 }
